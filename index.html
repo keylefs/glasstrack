@@ -12,7 +12,7 @@
     <!-- Icono (favicon) para la pestaña -->
     <link rel="icon" type="image/png" href="img/favicon.png">
 
-    <link rel="stylesheet" href="styles.css?v=glasstrack-b66-mobile-ui-runner-eq-20261014">
+    <link rel="stylesheet" href="styles.css?v=glasstrack-b90-lyrics-search-patch-20261024">
     <!-- Fuentes de Google Fonts actualizadas -->
     <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&family=Cinzel:wght@400;500;600;700&family=Fira+Code:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Lato:wght@400;700&family=Nunito:wght@400;600;700&family=Raleway:wght@400;600;700&family=Rubik:wght@400;500;700&family=Bebas+Neue&family=Playfair+Display:wght@400;600;700&family=Press+Start+2P&family=Montserrat:wght@400;500;600;700&family=Orbitron:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Pacifico&family=Permanent+Marker&family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js"></script>
@@ -115,6 +115,13 @@
         <span class="top-experience-copy">
           <strong>Modo Visual</strong>
           <small>Reproductor estilo edit: portada, fondo, HUD y visualizador</small>
+        </span>
+      </button>
+      <button id="top-mode-ambient" class="top-experience-item ambient-mode-menu-item" type="button" role="menuitem" aria-label="Abrir Ambiente musical adaptativo">
+        <span class="top-experience-icon" aria-hidden="true">♫</span>
+        <span class="top-experience-copy">
+          <strong>Ambiente musical adaptativo</strong>
+          <small>Carátula difuminada, colores, ondas y letras</small>
         </span>
       </button>
       <button id="top-mode-jk" class="top-experience-item top-experience-item-locked" type="button" role="menuitem" aria-disabled="true" disabled title="Modo JK bloqueado">
@@ -449,6 +456,13 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
       </div>
 
+      <div id="mobile-inline-lyrics-wrap" class="mobile-inline-lyrics-wrap" aria-label="Letra actual">
+        <button id="mobile-inline-lyrics-toggle" class="mobile-inline-lyrics-toggle" type="button" aria-expanded="false">
+          <span aria-hidden="true">♫</span> Mostrar letra
+        </button>
+        <div id="mobile-inline-lyrics" class="mobile-inline-lyrics" aria-live="polite" aria-hidden="true"></div>
+      </div>
+
       <div id="mobile-player-actions" class="mobile-player-actions" aria-label="Accesos rápidos del reproductor móvil">
         <button id="mobile-player-eq" type="button" class="mobile-player-action" title="Ecualizador" aria-label="Ecualizador">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
@@ -462,29 +476,60 @@
         </button>
       </div>
 
-      <div id="mobile-inline-lyrics-wrap" class="mobile-inline-lyrics-wrap" aria-label="Letra actual">
-        <button id="mobile-inline-lyrics-toggle" class="mobile-inline-lyrics-toggle" type="button" aria-expanded="false">
-          <span aria-hidden="true">♫</span> Mostrar letra
-        </button>
-        <div id="mobile-inline-lyrics" class="mobile-inline-lyrics" aria-live="polite" aria-hidden="true"></div>
-      </div>
     </div>
 
     <!-- PANEL DE BIBLIOTECA EXTENDIDO -->
     <div class="library-panel" id="library-panel">
       <div class="library-header">
-        <div class="library-nav">
+        <div class="library-nav" aria-label="Secciones de biblioteca">
           <button id="btn-back-playlist" class="icon-btn hidden" title="Volver">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
           </button>
           <button class="nav-btn active" data-tab="all-songs">Canciones</button>
           <button class="nav-btn" data-tab="playlists">Playlists</button>
           <button class="nav-btn" data-tab="favorites">Me Gusta</button>
-          <button id="btn-open-hidden" class="nav-btn nav-btn-hidden-files" type="button" title="Archivos y músicas ocultas">Ocultos</button>
+          <button id="btn-open-hidden" class="nav-btn nav-btn-hidden-files library-tools-hidden-btn" type="button" title="Archivos y músicas ocultas" aria-label="Abrir archivos y músicas ocultas" aria-pressed="false">Ocultos</button>
+          <button id="btn-library-sort-toggle" class="library-sort-toggle-btn" type="button" title="Ordenar biblioteca" aria-label="Abrir opciones para ordenar la biblioteca" aria-expanded="false" aria-controls="library-sort-popover">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/><path d="m17 3 3 3-3 3"/></svg><span>Ordenar</span>
+          </button>
+          <div id="library-sort-popover" class="library-sort-popover hidden" role="dialog" aria-label="Opciones de ordenación de biblioteca">
+            <div class="library-sort-bar" aria-label="Ordenar biblioteca">
+              <label for="library-sort-select"><span aria-hidden="true">↕</span> Ordenar canciones por:</label>
+              <select id="library-sort-select" class="library-sort-select" aria-label="Ordenar canciones de la biblioteca">
+                <option value="recent">Más recientes</option>
+                <option value="oldest">Más antiguas</option>
+                <option value="title-asc">Nombre: A–Z</option>
+                <option value="title-desc">Nombre: Z–A</option>
+                <option value="artist">Artista: A–Z</option>
+                <option value="artist-group">Agrupar por artista</option>
+                <option value="most-played">Más reproducidas</option>
+                <option value="longest">Mayor duración</option>
+                <option value="shortest">Menor duración</option>
+                <option value="favorites">Favoritas primero</option>
+              </select>
+              <span class="library-sort-hint" id="library-sort-hint" aria-live="polite"></span>
+            </div>
+          </div>
         </div>
         <button id="btn-create-playlist" class="action-btn hidden">+ Crear Playlist</button>
+        <button id="btn-open-associated-files" class="icon-btn library-associated-trigger" type="button" title="Herramientas de canción" aria-label="Abrir herramientas de canción">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+        </button>
       </div>
-      <input type="text" id="library-search" class="edit-title-input" placeholder="Buscar en tu biblioteca..." style="margin:8px 0;">
+      <div id="library-safety-banner" class="library-safety-banner hidden" role="alert" aria-live="assertive">
+        <div class="library-safety-banner-copy">
+          <strong>Protección de biblioteca y fondos</strong>
+          <p id="library-safety-message">La biblioteca aparece vacía, aunque antes contenía canciones.</p>
+        </div>
+        <div class="library-safety-banner-actions">
+          <button id="btn-library-retry-read" type="button">Volver a comprobar</button>
+          <button id="btn-library-restore-backup" type="button">Restaurar ZIP/JAR</button>
+          <button id="btn-library-dismiss-warning" type="button" aria-label="Cerrar aviso">Cerrar por ahora</button>
+        </div>
+      </div>
+      <div class="library-tools-row" role="group" aria-label="Buscar en la biblioteca">
+        <input type="text" id="library-search" class="edit-title-input" placeholder="Buscar en tu biblioteca..." aria-label="Buscar en tu biblioteca">
+      </div>
 
       <!-- Cabecera dinámica de Playlist -->
       <div id="playlist-view-header" class="playlist-view-header hidden">
@@ -508,7 +553,101 @@
 
   </div>
 
-  <!-- AÑADIR MÚSICA POR URL / YOUTUBE -->
+      <!-- MENÚ COMPACTO DE HERRAMIENTAS DE CANCIÓN: los archivos asociados se mantienen disponibles -->
+    <div class="modal-overlay track-tools-menu-overlay hidden" id="modal-track-tools" aria-hidden="true">
+      <div class="modal-window track-tools-menu-window" role="dialog" aria-modal="true" aria-labelledby="track-tools-title">
+        <div class="modal-header">
+          <div><h3 id="track-tools-title">Herramientas de canción</h3><p>Acciones para la canción seleccionada.</p></div>
+          <button id="btn-close-track-tools" class="icon-btn track-tools-close" type="button" title="Cerrar" aria-label="Cerrar herramientas">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="track-tools-grid">
+          <button id="btn-track-tool-lyrics" class="track-tool-card" type="button">
+            <span class="track-tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V4.8A1.8 1.8 0 0 1 5.8 3H20v16H5.8A1.8 1.8 0 0 0 4 20.8Z"/><path d="M8 7h8M8 10.5h8M8 14h5"/></svg></span>
+            <span class="track-tool-copy"><strong>Administrar letras</strong><small>Abrir y gestionar las letras de la canción.</small></span><span class="track-tool-chevron" aria-hidden="true">›</span>
+          </button>
+          <button id="btn-track-tool-cover" class="track-tool-card" type="button">
+            <span class="track-tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span>
+            <span class="track-tool-copy"><strong>Administrar carátula</strong><small>Cambiar o asociar una imagen de portada.</small></span><span class="track-tool-chevron" aria-hidden="true">›</span>
+          </button>
+          <button id="btn-track-tool-associated" class="track-tool-card track-tool-card-secondary" type="button">
+            <span class="track-tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7H6a3 3 0 0 0 0 6h2M16 7h2a3 3 0 0 1 0 6h-2M8 10h8"/><path d="M12 3v4M12 17v4"/></svg></span>
+            <span class="track-tool-copy"><strong>Archivos asociados</strong><small>Conservar el acceso a los archivos vinculados.</small></span><span class="track-tool-chevron" aria-hidden="true">›</span>
+          </button>
+          <button id="btn-track-tool-lyrics-optimize" class="track-tool-card track-tool-card-lyrics-optimize" type="button">
+            <span class="track-tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h4M8 16h8"/><path d="m16 11 2 2 3-4"/></svg></span>
+            <span class="track-tool-copy"><strong>Optimización de letras</strong><small>Importar varios LRC o textos y asociarlos automáticamente por canción.</small></span><span class="track-tool-chevron" aria-hidden="true">›</span>
+          </button>
+          <section class="track-tool-future-panel" aria-label="Más herramientas disponibles próximamente">
+            <div class="track-tool-future-heading"><span aria-hidden="true">＋</span><div><strong>Más herramientas</strong><small>Tres espacios preparados para futuras funciones.</small></div></div>
+            <div class="track-tool-future-slots">
+              <div class="track-tool-future-slot" aria-disabled="true"><span>01</span><small>Próximamente</small></div>
+              <div class="track-tool-future-slot" aria-disabled="true"><span>02</span><small>Próximamente</small></div>
+              <div class="track-tool-future-slot" aria-disabled="true"><span>03</span><small>Próximamente</small></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADMINISTRADOR PUENTE: carátulas, letras normales y letras sincronizadas -->
+    <div class="modal-overlay associated-files-modal" id="modal-associated-files" aria-hidden="true">
+      <div class="modal-window associated-files-window" role="dialog" aria-modal="true" aria-labelledby="associated-files-title">
+        <div class="modal-header">
+          <div><h3 id="associated-files-title">Archivos asociados</h3><p class="associated-files-subtitle">Arrastra una imagen o un archivo de letra hasta la canción correcta.</p></div>
+          <button id="btn-close-associated-files" class="icon-btn" type="button" title="Cerrar" aria-label="Cerrar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="associated-files-toolbar">
+          <input id="associated-files-search" type="search" class="edit-title-input" placeholder="Buscar canción o artista..." aria-label="Buscar canción o artista">
+          <span id="associated-files-count" class="associated-files-count"></span>
+        </div>
+        <div id="associated-files-list" class="associated-files-list"><p class="empty-msg">Carga música para empezar.</p></div>
+        <p class="associated-files-note">Los archivos de audio para Voz y Música se asignan desde sus pistas. Para importar muchas letras y asociarlas por nombre, usa Herramientas de canción → Optimización de letras. Las letras con tiempos se detectan como sincronizadas; los textos normales se guardan como letras normales.</p>
+      </div>
+    </div>
+
+    <!-- Selector independiente para Optimización de letras; no depende de que un modal esté visible. -->
+    <input id="input-authenticate-lyrics" type="file" accept=".lrc,.lrx,.txt,.lyrics,.md,text/plain" multiple hidden>
+
+    <!-- REVISIÓN MANUAL: solo aparece ante ambigüedades, duplicados o falta de coincidencia segura. -->
+    <div class="modal-overlay lyrics-optimization-review-modal" id="modal-lyrics-optimization-review" aria-hidden="true">
+      <div class="modal-window associated-import-window lyrics-optimization-review-window" role="dialog" aria-modal="true" aria-labelledby="lyrics-optimization-review-title">
+        <div class="modal-header">
+          <div><h3 id="lyrics-optimization-review-title">Revisar asociaciones de letras</h3><p id="lyrics-optimization-review-summary">Los archivos con coincidencia clara se asocian automáticamente. Revisa solo los casos dudosos.</p></div>
+          <button id="btn-close-lyrics-optimization-review" class="icon-btn metadata-edit-close" type="button" title="Cerrar revisión" aria-label="Cerrar revisión"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <p class="lyrics-review-explainer">Elige la canción a la que pertenece cada archivo. Las coincidencias dudosas requieren revisión. Si el tema ya tiene letras guardadas (también desde Estudio/LRC), selecciona «Conservar las letras existentes» o «Reemplazarlas con este archivo». Si no deseas importar uno, elige «No asociar este archivo».</p>
+        <div id="lyrics-optimization-review-list" class="lyrics-optimization-review-list"></div>
+        <p id="lyrics-optimization-review-feedback" class="lyrics-review-feedback" role="status" aria-live="polite"></p>
+        <div class="associated-import-actions lyrics-review-actions">
+          <button type="button" id="btn-cancel-lyrics-optimization-review" class="text-btn">Cancelar pendientes</button>
+          <button type="button" id="btn-apply-lyrics-optimization-review" class="menu-opt-btn primary-opt" disabled>Guardar asociaciones elegidas</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONFIRMACIÓN PARA ARCHIVOS DE TEXTO SIN CLASIFICACIÓN SEGURA -->
+    <div class="modal-overlay associated-import-modal" id="modal-associated-text-confirm" aria-hidden="true">
+      <div class="modal-window associated-import-window" role="dialog" aria-modal="true" aria-labelledby="associated-text-confirm-title">
+        <div class="modal-header">
+          <div><h3 id="associated-text-confirm-title">Revisar archivo de texto</h3><p id="associated-text-confirm-description">No se detectaron marcas de tiempo LR. Revisa el contenido antes de asociarlo.</p></div>
+          <button id="btn-close-associated-text-confirm" class="icon-btn" type="button" title="Cancelar" aria-label="Cancelar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="associated-text-meta">
+          <label>Nombre de canción<input id="associated-confirm-title" class="edit-title-input" type="text" maxlength="160"></label>
+          <label>Artista<input id="associated-confirm-artist" class="edit-title-input" type="text" maxlength="160"></label>
+        </div>
+        <div class="associated-select-actions"><span>Selecciona palabras del archivo para usarlas como nombre o artista:</span><div><button type="button" id="btn-use-selection-title" class="text-btn">Usar selección como canción</button><button type="button" id="btn-use-selection-artist" class="text-btn">Usar selección como artista</button></div></div>
+        <pre id="associated-text-preview" class="associated-text-preview" tabindex="0"></pre>
+        <div class="associated-import-actions">
+          <button type="button" id="btn-cancel-associated-text" class="text-btn">Cancelar</button>
+          <button type="button" id="btn-confirm-associated-lyrics" class="menu-opt-btn primary-opt">Sí, guardar como letra normal</button>
+        </div>
+      </div>
+    </div>
+
+        <!-- AÑADIR MÚSICA POR URL / YOUTUBE -->
   <div class="modal-overlay hidden" id="modal-add-url">
     <div class="modal-window url-import-window">
       <div class="modal-header">
@@ -710,7 +849,7 @@
       <div class="modal-header">
         <h3 id="settings-title">Ajustes generales</h3>
         <button id="btn-close-settings" class="icon-btn" data-ui-tooltip="Cerrar ajustes" aria-label="Cerrar ajustes">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
       
@@ -736,7 +875,7 @@
             </div>
             <div class="setting-card-content">
               <span class="setting-card-title">Tema y Diseño</span>
-              <span class="setting-card-desc">Color dinámico, fuentes, cristal y fondos</span>
+              <span class="setting-card-desc">Colores de controles y ventanas, fondos, cristal y tipografía</span>
             </div>
             <svg class="chevron-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
           </div>
@@ -747,7 +886,7 @@
             </div>
             <div class="setting-card-content">
               <span class="setting-card-title">Audio Avanzado y Control</span>
-              <span class="setting-card-desc">Normalizador, velocidad, mono y crossfade</span>
+              <span class="setting-card-desc">Volumen, velocidad, canales, balance y transiciones</span>
             </div>
             <svg class="chevron-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
           </div>
@@ -891,8 +1030,8 @@
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
             </div>
             <div class="setting-card-content">
-              <span class="setting-card-title">Información de la aplicación</span>
-              <span class="setting-card-desc">Sobre GLASSTRACK, versión y créditos</span>
+              <span class="setting-card-title">Información del reproductor</span>
+              <span class="setting-card-desc">Versión, funciones principales y créditos</span>
             </div>
             <svg class="chevron-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
           </div>
@@ -949,12 +1088,12 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg> Volver
           </button>
           <div class="sub-content">
-            
+            <div class="b31-section-label">Interfaz y adaptación</div>
 
             <div class="setting-item">
               <div class="setting-info">
                 <span class="setting-title">Modo Interfaz Celular</span>
-                <span class="setting-desc">Diseño vertical con barra inferior, estilo app de celular (tipo Lark Player)</span>
+                <span class="setting-desc">Diseño vertical con barra inferior, optimizado para la experiencia móvil de Glasstrack Pro.</span>
               </div>
               <label class="switch">
                 <input type="checkbox" id="toggle-mobile-layout">
@@ -973,6 +1112,10 @@
               </label>
             </div>
 
+            <p id="b89-mobile-auto-fit-status" class="b89-inline-status" role="status" aria-live="polite">Desactivada. La detección automática no cambia la interfaz hasta que la actives.</p>
+
+            <div class="b31-section-label">Colores de la interfaz</div>
+
             <div class="setting-item">
               <div class="setting-info">
                 <span class="setting-title">Color Dinámico Inteligente</span>
@@ -983,6 +1126,50 @@
                 <span class="slider"></span>
               </label>
             </div>
+
+            <div class="setting-item vertical">
+              <span class="setting-title">Color de los botones y controles</span>
+              <span class="setting-desc">Este color modifica los acentos, iconos activos, interruptores y barras. Con Color Dinámico Inteligente activo, la selección manual queda pausada.</span>
+              <div class="color-picker-group interface-color-presets" id="interface-color-presets">
+                <button class="color-dot active" data-color="#ffffff" aria-label="Blanco" title="Blanco" style="background:#ffffff;"></button>
+                <button class="color-dot" data-color="#3b82f6" aria-label="Azul" title="Azul" style="background:#3b82f6;"></button>
+                <button class="color-dot" data-color="#a855f7" aria-label="Morado" title="Morado" style="background:#a855f7;"></button>
+                <label class="color-dot custom-color-btn" title="Personalizado" aria-label="Color personalizado">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                  <input type="color" id="input-custom-color" hidden>
+                </label>
+              </div>
+            </div>
+
+            <div class="setting-item vertical gt-window-surface-setting">
+              <span class="setting-title">Color del entorno y las ventanas</span>
+              <span class="setting-desc">Cambia el tono de Ajustes, paneles, tarjetas, menús y ventanas de experiencias sin sustituir el color de los botones.</span>
+              <label class="b31-color-control gt-window-color-control">
+                <span>Color de ventanas</span>
+                <input type="color" id="input-window-surface-color" value="#252a38" aria-label="Color del entorno de ventanas">
+              </label>
+              <label class="b31-control-row">
+                <span>Intensidad del tono</span>
+                <div class="range-with-value b31-range">
+                  <input type="range" id="input-window-surface-strength" min="0" max="50" step="5" value="25" aria-label="Intensidad del color de ventanas">
+                  <span id="window-surface-strength-value" class="setting-value-badge">25%</span>
+                </div>
+              </label>
+              <div class="gt-window-surface-preview-wrap"><span>Vista previa</span><div class="gt-window-surface-preview" id="window-surface-preview">Ventana · Opciones · Menús</div></div>
+              <div class="setting-item gt-window-smart-setting">
+                <div class="setting-info">
+                  <span class="setting-title">Color de entorno inteligente</span>
+                  <span class="setting-desc">Adapta el tinte translúcido de ventanas y paneles a la carátula de la canción actual. Al activarlo, se bloquea el selector manual de color de ventana; el nivel de intensidad sigue disponible.</span>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="toggle-window-surface-smart" aria-label="Activar color de entorno inteligente">
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+
+
+            <div class="b31-section-label">Cristal y apariencia</div>
 
             <div class="setting-item vertical">
               <span class="setting-title">Transparencia y Cristal (Glassmorphism)</span>
@@ -1018,20 +1205,6 @@
               </div>
             </div>
 
-            <div class="setting-item vertical">
-              <span class="setting-title">Cambiar color de interfaz</span>
-              <span class="setting-desc">Elige uno de los 3 colores o abre Personalizado para usar cualquier color.</span>
-              <div class="color-picker-group interface-color-presets">
-                <button class="color-dot active" data-color="#ffffff" aria-label="Blanco" title="Blanco" style="background:#ffffff;"></button>
-                <button class="color-dot" data-color="#3b82f6" aria-label="Azul" title="Azul" style="background:#3b82f6;"></button>
-                <button class="color-dot" data-color="#a855f7" aria-label="Morado" title="Morado" style="background:#a855f7;"></button>
-                <label class="color-dot custom-color-btn" title="Personalizado" aria-label="Color personalizado">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                  <input type="color" id="input-custom-color" hidden>
-                </label>
-              </div>
-            </div>
-
             <div class="setting-item vertical balance-lr-color-setting">
               <span class="setting-title">Balance L/R — Colores dinámicos</span>
               <span class="setting-desc">Conserva los 9 segmentos y los audífonos L/R. El degradado sigue el color principal de la interfaz; el modo uniforme utiliza ese mismo color en toda la barra.</span>
@@ -1057,8 +1230,10 @@
               <label class="switch"><input type="checkbox" id="toggle-snake-progress"><span class="slider"></span></label>
             </div>
 
+            <div class="b31-section-label">Fondos de pantalla</div>
+
             <div class="setting-item vertical">
-              <span class="setting-title">Fondos de Pantalla</span>
+              <span class="setting-title">Imagen o video de fondo</span>
               <div class="wallpaper-inputs">
                 <label class="custom-file-btn">
                   Subir Imagen de Fondo
@@ -1072,8 +1247,10 @@
               </div>
             </div>
 
+            <div class="b31-section-label">Tipografía</div>
+
             <div class="setting-item vertical">
-              <span class="setting-title">Tipografía del Sistema (10+ Estilos)</span>
+              <span class="setting-title">Tipografía del sistema</span>
               <select id="select-font" class="custom-select">
                 <option value="Inter, sans-serif">Inter (Predeterminada Clean)</option>
                 <option value="Roboto, sans-serif">Roboto (Modern Minimal)</option>
@@ -1118,7 +1295,7 @@
               </div>
             </div>
 
-            <div class="b31-section-label">Personalización avanzada</div>
+            <div class="b31-section-label">Personalización avanzada del reproductor</div>
 
             <!-- B31.1 PERSONALIZAR APARIENCIA -->
             <div class="setting-item vertical b31-custom-card">
@@ -1173,9 +1350,16 @@
                   <option value="stored">Fondo actual / subido</option>
                   <option value="solid">Color sólido</option>
                   <option value="gradient">Gradiente</option>
-                  <option value="dynamic">Dinámico (carátula)</option>
+                  <option value="dynamic">Dinámico (color de carátula)</option>
+                  <option value="cover-blur">Carátula difuminada</option>
                 </select>
               </label>
+
+              <div class="b31-cover-bg-controls hidden" id="cover-bg-animation-controls">
+                <div class="b31-cover-bg-copy"><strong>Movimiento del fondo</strong><span id="cover-bg-animation-status">Estática</span></div>
+                <p class="setting-desc-small">La portada se usa como fondo borroso. Elige un movimiento suave sin modificar el Modo Cine.</p>
+                <button type="button" id="btn-open-cover-bg-animation" class="action-btn">Configurar animación</button>
+              </div>
 
               <div class="b31-bg-grid">
                 <label class="b31-color-control">
@@ -1228,6 +1412,35 @@
               <div class="b31-bg-note">Imagen y video usan el fondo que ya estaba guardado en Glasstrack. Cambiar el tipo solo entra en efecto cuando tú lo seleccionas.</div>
             </div>
 
+            <div class="b31-section-label">Experiencias musicales</div>
+            <div class="b31-section-label">Personalizar Ambiente musical adaptativo</div>
+            <div class="setting-item vertical ambient-mode-setting">
+              <div class="setting-info">
+                <span class="setting-title">Experiencia independiente</span>
+                <span class="setting-desc">Abre Ambiente musical adaptativo directamente desde Modos y Experiencias. Estos controles solo personalizan su fondo y movimiento; no activan ni bloquean la experiencia, y no modifican Modo Cine ni Karaoke.</span>
+              </div>
+            </div>
+            <div class="ambient-mode-custom-controls" id="ambient-mode-custom-controls">
+              <label class="b31-control-row">
+                <span>Animación del ambiente</span>
+                <select id="select-ambient-motion" class="custom-select" aria-label="Animación de Ambiente musical adaptativo">
+                  <option value="none">Estática</option>
+                  <option value="rotate">Rotación suave</option>
+                  <option value="breathe">Respiración</option>
+                  <option value="pulse">Pulso de iluminación</option>
+                  <option value="drift" selected>Desplazamiento ambiental</option>
+                </select>
+              </label>
+              <label class="b31-control-row ambient-motion-intensity-row">
+                <span>Intensidad del movimiento</span>
+                <div class="range-with-value b31-range">
+                  <input type="range" id="input-ambient-motion-intensity" min="0" max="100" step="5" value="35" aria-label="Intensidad de animación del ambiente">
+                  <span id="ambient-motion-intensity-value" class="setting-value-badge">35%</span>
+                </div>
+              </label>
+              <p class="setting-desc-small">Estos movimientos afectan solo al Ambiente musical adaptativo. En “Estática”, el fondo no gira ni pulsa. Usa una intensidad baja para priorizar el rendimiento del teléfono.</p>
+            </div>
+
             <!-- B31.3 DISEÑO DEL REPRODUCTOR -->
             <div class="setting-item vertical b31-custom-card">
               <div class="setting-info">
@@ -1277,6 +1490,84 @@
               </label>
             </div>
 
+            <!-- B88: editor de distribución aislado de la biblioteca y sus datos. -->
+            <section class="gt-layout-editor setting-item vertical" id="gt-layout-editor" aria-labelledby="gt-layout-editor-title">
+              <div class="setting-info">
+                <span class="setting-title" id="gt-layout-editor-title">Personalizar distribución</span>
+                <span class="setting-desc">Ajusta la posición y el tamaño del reproductor y la biblioteca. En PC puedes elegir una barra horizontal compacta fijada al borde inferior, con los mismos controles de reproducción. La vista previa no guarda nada hasta que pulses Aplicar y guardar.</span>
+              </div>
+              <div class="gt-layout-device-switch" role="group" aria-label="Dispositivo que se va a personalizar">
+                <button type="button" class="gt-layout-device active" data-layout-device="desktop" aria-pressed="true">PC / escritorio</button>
+                <button type="button" class="gt-layout-device" data-layout-device="mobile" aria-pressed="false">Interfaz celular</button>
+              </div>
+              <div class="gt-layout-new-row"><button type="button" id="gt-layout-new-design">＋ Crear desde cero</button><span>Empieza con la distribución normal y decide qué mover.</span></div>
+              <div class="gt-layout-quick-presets" role="group" aria-label="Distribuciones rápidas">
+                <button type="button" data-layout-preset="balanced">Equilibrado</button>
+                <button type="button" data-layout-preset="player-left">Reproductor a la izquierda</button>
+                <button type="button" data-layout-preset="player-right">Reproductor a la derecha</button>
+                <button type="button" data-layout-preset="stacked">Apilado</button>
+                <button type="button" data-layout-preset="dock" aria-label="Vista previa de la barra inferior compacta">Barra inferior compacta (PC)</button>
+              </div>
+              <div class="gt-layout-live-preview" id="gt-layout-live-preview" data-device="desktop" data-layout-mode="horizontal" data-player-side="left" aria-label="Vista previa de la distribución">
+                <div class="gt-layout-preview-head"><strong>Vista previa</strong><span id="gt-layout-preview-device">PC / escritorio</span></div>
+                <div class="gt-layout-preview-stage" id="gt-layout-preview-stage">
+                  <div class="gt-layout-preview-player" id="gt-layout-preview-player"><span aria-hidden="true">♫</span><strong>Reproductor</strong><small>Portada · Controles</small></div>
+                  <div class="gt-layout-preview-library" id="gt-layout-preview-library"><strong>Biblioteca</strong><div aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>
+                </div>
+                <p class="setting-desc-small">Maqueta de orientación y tamaño relativo. Al editar el otro dispositivo, la vista principal no cambia hasta que actives ese modo.</p>
+              </div>
+              <div class="gt-layout-fields">
+                <label class="gt-layout-field"><span id="gt-layout-player-position-label">Posición del reproductor</span>
+                  <select id="gt-layout-player-position" class="custom-select">
+                    <option value="left">Izquierda</option><option value="right">Derecha</option><option value="center">Centro</option><option value="top">Arriba</option><option value="bottom">Debajo de la biblioteca</option><option value="dock">Barra inferior compacta (PC)</option>
+                  </select>
+                </label>
+                <label class="gt-layout-field"><span id="gt-layout-library-position-label">Posición de la biblioteca</span>
+                  <select id="gt-layout-library-position" class="custom-select">
+                    <option value="right">Derecha</option><option value="left">Izquierda</option><option value="center">Centro</option><option value="bottom">Abajo</option>
+                  </select>
+                </label>
+                <label class="gt-layout-field"><span id="gt-layout-player-width-label">Ancho del reproductor <output id="gt-layout-player-width-value">360 px</output></span>
+                  <input id="gt-layout-player-width" type="range" min="280" max="600" step="10" value="360">
+                </label>
+                <label class="gt-layout-field"><span id="gt-layout-player-height-label">Tamaño mínimo del reproductor <output id="gt-layout-player-height-value">520 px</output></span>
+                  <input id="gt-layout-player-height" type="range" min="440" max="900" step="10" value="520">
+                </label>
+                <label class="gt-layout-field"><span>Ancho de la biblioteca <output id="gt-layout-library-width-value">650 px</output></span>
+                  <input id="gt-layout-library-width" type="range" min="360" max="1100" step="10" value="650">
+                </label>
+                <label class="gt-layout-field"><span>Alto de la biblioteca <output id="gt-layout-library-height-value">560 px</output></span>
+                  <input id="gt-layout-library-height" type="range" min="320" max="900" step="10" value="560">
+                </label>
+                <label class="gt-layout-field"><span>Separación entre paneles <output id="gt-layout-gap-value">20 px</output></span>
+                  <input id="gt-layout-gap" type="range" min="8" max="40" step="2" value="20">
+                </label>
+                <label class="gt-layout-field"><span>Margen horizontal <output id="gt-layout-margin-x-value">0 px</output></span>
+                  <input id="gt-layout-margin-x" type="range" min="0" max="80" step="2" value="0">
+                </label>
+                <label class="gt-layout-field"><span>Margen superior <output id="gt-layout-margin-y-value">0 px</output></span>
+                  <input id="gt-layout-margin-y" type="range" min="0" max="80" step="2" value="0">
+                </label>
+              </div>
+              <div class="gt-layout-visibility" role="group" aria-label="Paneles visibles">
+                <label><input type="checkbox" id="gt-layout-show-player" checked> Mostrar reproductor</label>
+                <label><input type="checkbox" id="gt-layout-show-library" checked> Mostrar biblioteca</label>
+              </div>
+              <div class="gt-layout-status" id="gt-layout-status" role="status" aria-live="polite">Editando la distribución de PC.</div>
+              <div class="gt-layout-actions">
+                <button type="button" id="gt-layout-apply" class="gt-layout-primary">Aplicar y guardar</button>
+                <button type="button" id="gt-layout-discard">Descartar cambios</button>
+                <button type="button" id="gt-layout-restore">Restaurar distribución normal</button>
+              </div>
+              <div class="gt-layout-save-row">
+                <label class="gt-layout-field gt-layout-name-field"><span>Nombre de distribución guardada</span><input id="gt-layout-name" type="text" maxlength="36" placeholder="Ej. Música y biblioteca" autocomplete="off"></label>
+                <button type="button" id="gt-layout-save-design">Guardar diseño</button>
+              </div>
+              <div class="gt-layout-saved-header"><strong>Diseños guardados</strong><span id="gt-layout-count">0/20</span></div>
+              <p class="setting-desc-small">Puedes guardar hasta 20 diseños por dispositivo y marcar hasta 3 favoritos. Los diseños se guardan por separado de las canciones, los perfiles y los fondos.</p>
+              <div id="gt-layout-saved-list" class="gt-layout-saved-list" aria-live="polite"></div>
+            </section>
+
             <div class="b32-advanced-reset-wrap">
               <button id="btn-reset-advanced-personalization" class="menu-opt-btn b32-reset-advanced" type="button">Restablecer opciones avanzadas</button>
               <span class="setting-desc b32-reset-hint">Devuelve la personalización avanzada de B31 a la apariencia normal sin borrar cuentas, canciones ni letras.</span>
@@ -1290,10 +1581,11 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg> Volver
           </button>
           <div class="sub-content">
+            <div class="b31-section-label">Nivel y velocidad</div>
             <div class="setting-item">
               <div class="setting-info">
                 <span class="setting-title">Normalización de Volumen</span>
-                <span class="setting-desc">Iguala automáticamente el volumen entre canciones distintas</span>
+                <span class="setting-desc">Iguala automáticamente el volumen entre canciones distintas.</span>
               </div>
               <label class="switch">
                 <input type="checkbox" id="toggle-normalize-volume">
@@ -1320,6 +1612,8 @@
                 </span>
               </div>
             </div>
+
+            <div class="b31-section-label">Canales y protección auditiva</div>
             <div class="setting-item">
               <div class="setting-info">
                 <span class="setting-title">Modo Canal Único (Mono)</span>
@@ -1360,6 +1654,7 @@
               </div>
             </div>
 
+            <div class="b31-section-label">Continuidad y transiciones</div>
             <div class="setting-item">
               <div class="setting-info">
                 <span class="setting-title">Reproducir junto a otras apps</span>
@@ -1415,6 +1710,29 @@
               </div>
             </div>
 
+            <div class="setting-item vertical auto-backup-setting">
+              <span class="setting-title">Respaldo temporal automático · B80</span>
+              <span class="setting-desc">Guarda un ZIP completo en una carpeta que tú elijas fuera de Glasstrack. Se actualiza el mismo archivo con canciones de la cuenta activa, metadatos, preferencias y fondo personalizado. No duplica el audio dentro de IndexedDB. Requiere Chrome o Edge compatibles con acceso a carpetas.</span>
+              <div class="auto-backup-control-row">
+                <button id="btn-auto-backup-folder" type="button" class="action-btn">Elegir carpeta de respaldo</button>
+                <button id="btn-auto-backup-now" type="button" class="action-btn" disabled>Respaldar ahora</button>
+              </div>
+              <div class="auto-backup-control-row">
+                <label class="auto-backup-interval-label" for="auto-backup-interval">Actualizar cada</label>
+                <select id="auto-backup-interval" class="custom-select" aria-label="Intervalo del respaldo temporal">
+                  <option value="1">1 minuto</option>
+                  <option value="2" selected>2 minutos</option>
+                  <option value="5">5 minutos</option>
+                </select>
+                <label class="auto-backup-toggle" for="toggle-auto-backup">
+                  <input type="checkbox" id="toggle-auto-backup">
+                  <span>Activar actualización automática</span>
+                </label>
+              </div>
+              <p id="auto-backup-status" class="auto-backup-status" role="status" aria-live="polite">Desactivado. Elige una carpeta fuera de la carpeta de Glasstrack para crear la copia temporal.</p>
+              <p class="setting-desc-small">El archivo temporal se sobrescribe solo después de crear correctamente una copia íntegra. Si detecta una biblioteca incompleta, vacía o con menos canciones que el ZIP anterior, conserva la copia previa. Para confirmar una eliminación intencional tendrás que pulsar «Respaldar ahora» y aceptar el aviso. Mantén también una copia manual separada.</p>
+            </div>
+
             <div class="setting-item vertical">
               <span class="setting-title">Almacenamiento e IndexedDB</span>
               <span class="setting-desc">Espacio usado por canciones guardadas y carátulas:</span>
@@ -1425,6 +1743,8 @@
                 <span id="storage-text-usage" class="setting-desc-small">Calculando uso...</span>
               </div>
               <button id="btn-clear-cache" class="action-btn-danger" style="margin-top: 10px;">Limpiar Caché de Carátulas</button>
+              <button id="btn-empty-profile-library" type="button" class="action-btn-danger" style="margin-top: 10px;">Vaciar biblioteca del perfil actual</button>
+              <p class="setting-desc-small">Acción destructiva independiente del restablecimiento de apariencia. Solo elimina audios y datos asociados al perfil activo; otros perfiles y respaldos externos no se tocan. Se exige una confirmación adicional.</p>
             </div>
           </div>
         </div>
@@ -1549,7 +1869,7 @@
             <div class="setting-item visual-yuki-mode-setting">
               <div class="setting-info">
                 <span class="setting-title">Modo Yuki</span>
-                <span class="setting-desc">Presentación alternativa del Modo Visual: geometría, anillos y espectro invertido.</span>
+                <span class="setting-desc">HUD animado con carátula principal, fondo de Glasstrack, aro orbital, geometría, partículas y ondas fluidas.</span>
               </div>
               <label class="switch">
                 <input type="checkbox" id="visual-setting-yuki-mode">
@@ -1559,7 +1879,7 @@
 
             <div class="visual-yuki-setting-note">
               <span class="setting-title">Presentación Yuki</span>
-              <span class="setting-desc">Solo aparece cuando Modo Yuki está activado al abrir Modo Visual. Las opciones de abajo controlan sus efectos igual que el Modo Visual normal.</span>
+              <span class="setting-desc">Reutiliza el fondo de imagen o vídeo seleccionado en Glasstrack y conserva la carátula de la canción al frente, también con fuentes de YouTube. El Modo Visual normal permanece independiente; la firma y el emblema decorativo se muestran por defecto y puedes añadir tu propio personaje desde Sticker.</span>
             </div>
 
             <div class="visual-yuki-options-title">
@@ -1809,6 +2129,11 @@
                   <span class="setting-info"><span class="setting-title">Transiciones</span><span class="setting-desc">Controla las transiciones CSS de la interfaz.</span></span>
                   <input type="checkbox" id="b32-perf-transitions" checked>
                 </label>
+                <label class="setting-item b32-performance-row">
+                  <span class="setting-info"><span class="setting-title">Transparencias del cristal</span><span class="setting-desc">Conserva los fondos translúcidos del reproductor y de los paneles. Desactívala solo si necesitas superficies más opacas.</span></span>
+                  <input type="checkbox" id="b89-perf-glass-transparency" checked>
+                </label>
+                <p class="setting-desc-small">El perfil Personalizado conserva animaciones, fondos y transparencias por defecto. Solo reduce los efectos que desactives aquí; no restablece el diseño del reproductor.</p>
 
                 <label class="b32-setting-row">
                   <span>Blur máximo</span>
@@ -1997,6 +2322,18 @@
             <div class="setting-item vertical">
               <span class="setting-title">Tamaño de la ventana</span>
               <input type="range" id="input-mp-scale" min="0.8" max="1.4" step="0.05" value="1">
+            </div>
+            <div class="setting-item">
+              <div class="setting-info"><span class="setting-title">Girar la carátula al reproducir</span><span class="setting-desc">La portada gira solo mientras la música está reproduciéndose.</span></div>
+              <label class="switch"><input type="checkbox" id="toggle-mini-cover-spin" checked><span class="slider"></span></label>
+            </div>
+            <div class="setting-item">
+              <div class="setting-info"><span class="setting-title">Mostrar tiempo restante</span><span class="setting-desc">Cambia el tiempo transcurrido por una cuenta regresiva.</span></div>
+              <label class="switch"><input type="checkbox" id="toggle-mini-remaining-time"><span class="slider"></span></label>
+            </div>
+            <div class="setting-item">
+              <div class="setting-info"><span class="setting-title">Atajos del mini reproductor</span><span class="setting-desc">Espacio: reproducir/pausar; N: siguiente; P: anterior; flechas: saltar 5 segundos.</span></div>
+              <label class="switch"><input type="checkbox" id="toggle-mini-shortcuts" checked><span class="slider"></span></label>
             </div>
           </div>
         </div>
@@ -2212,6 +2549,28 @@
     </div>
   </div>
 
+  <!-- CONFIRMACIÓN SEGURA: QUITAR AUDIO O ELIMINAR TAMBIÉN SUS DATOS -->
+  <div class="modal-overlay hidden" id="modal-delete-song-choice" aria-hidden="true">
+    <div class="modal-window delete-song-choice-window" role="dialog" aria-modal="true" aria-labelledby="delete-song-choice-title">
+      <div class="modal-header">
+        <h3 id="delete-song-choice-title">¿Qué quieres hacer con esta canción?</h3>
+        <button id="btn-delete-song-cancel" class="icon-btn" type="button" aria-label="Cancelar y cerrar" title="Cancelar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p class="delete-song-choice-description">Puedes quitar el archivo de audio y conservar tus personalizaciones, o eliminar todos los datos guardados de esta canción.</p>
+      <button id="btn-delete-song-keep-data" class="menu-opt-btn delete-song-keep-data" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+        <span><strong>Quitar audio y conservar datos</strong><small>Guarda letra, sincronización, portada, metadatos y preferencias para cuando reimportes el archivo original.</small></span>
+      </button>
+      <button id="btn-delete-song-permanent" class="menu-opt-btn danger delete-song-permanent" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15"/></svg>
+        <span><strong>Eliminar permanentemente</strong><small>Borra también el punto de datos guardado. Solo se puede recuperar desde un respaldo.</small></span>
+      </button>
+      <button id="btn-delete-song-cancel-bottom" class="text-btn" type="button">Cancelar</button>
+    </div>
+  </div>
+
   <!-- MODAL EDITAR CANCIÓN -->
   <div class="modal-overlay hidden" id="modal-edit-song">
     <div class="modal-window edit-song-window">
@@ -2280,8 +2639,8 @@
           <h3 id="song-metadata-edit-title">Editar metadatos</h3>
           <span id="song-metadata-edit-subtitle" class="song-metadata-subtitle">Editar datos en Glasstrack</span>
         </div>
-        <button id="btn-close-edit-song-metadata" class="icon-btn" type="button" title="Cerrar" aria-label="Cerrar editor de metadatos">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="18" x2="18" y2="6"/></svg>
+        <button id="btn-close-edit-song-metadata" class="icon-btn metadata-edit-close" type="button" title="Cerrar" aria-label="Cerrar editor de metadatos">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="song-metadata-body">
@@ -2375,6 +2734,7 @@
       <img src="img/letras/a_3.png" alt="Letras decoradas" draggable="false">
       <span aria-hidden="true">A</span>
     </button>
+    <button id="btn-cinema-translation" class="cinema-lyrics-translation-btn" type="button" title="Traducción: visualización normal" aria-label="Cambiar visualización de traducción" aria-pressed="false"><span aria-hidden="true">文</span><small>ES</small></button>
     <button id="btn-cinema-audio-visualizer" class="cinema-audio-visualizer-toggle" type="button" title="Activar visualizador compacto" aria-label="Activar visualizador compacto" aria-pressed="false">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4M7 6v12M11 3v18M15 7v10M19 10v4M22 11v2"/></svg>
     </button>
@@ -2440,6 +2800,44 @@
     </div>
   </div>
 
+  <!-- AMBIENTE MUSICAL ADAPTATIVO · experiencia independiente de Cine y Karaoke -->
+  <section id="ambient-mode" class="ambient-mode-overlay" role="dialog" aria-modal="true" aria-label="Ambiente musical adaptativo" aria-hidden="true" tabindex="-1">
+    <div class="ambient-backdrop" id="ambient-mode-backdrop" aria-hidden="true"></div>
+    <div class="ambient-shade" aria-hidden="true"></div>
+    <header class="ambient-header">
+      <div class="ambient-brand"><span class="ambient-live-dot"></span><span>GLASSTRACK PRO</span><small>AMBIENTE MUSICAL</small></div>
+      <button id="btn-close-ambient" class="icon-btn ambient-close" type="button" aria-label="Cerrar Ambiente musical adaptativo" title="Cerrar">×</button>
+    </header>
+    <main class="ambient-stage">
+      <aside class="ambient-art-column">
+        <div class="ambient-art-orbit" aria-hidden="true"><span></span><i></i><b></b></div>
+        <img id="ambient-cover" class="ambient-cover" src="" alt="Carátula de la canción actual">
+        <span class="ambient-art-caption">NOW PLAYING</span>
+      </aside>
+      <section class="ambient-info-column" aria-label="Información de reproducción">
+        <span class="ambient-eyebrow">UNA EXPERIENCIA GUIADA POR LA MÚSICA</span>
+        <h2 id="ambient-title">Sin canción seleccionada</h2>
+        <p id="ambient-artist">Añade o selecciona una canción para comenzar.</p>
+        <canvas id="ambient-waveform" class="ambient-waveform" aria-label="Visualizador de audio reactivo" role="img"></canvas>
+        <div class="ambient-lyrics-wrap" aria-live="polite" aria-atomic="true">
+          <p id="ambient-lyric-current" class="ambient-lyric-current">Las letras sincronizadas aparecerán aquí cuando estén disponibles.</p>
+          <p id="ambient-lyric-next" class="ambient-lyric-next"></p>
+        </div>
+        <div class="ambient-timeline">
+          <span id="ambient-current-time">0:00</span>
+          <input id="ambient-progress" type="range" min="0" max="1000" step="1" value="0" aria-label="Posición de la canción en Ambiente musical">
+          <span id="ambient-duration">0:00</span>
+        </div>
+        <div class="ambient-transport" role="group" aria-label="Controles de reproducción">
+          <button id="btn-ambient-prev" type="button" aria-label="Canción anterior" title="Anterior">|◀</button>
+          <button id="btn-ambient-play" type="button" aria-label="Reproducir o pausar" title="Reproducir o pausar">▶</button>
+          <button id="btn-ambient-next" type="button" aria-label="Canción siguiente" title="Siguiente">▶|</button>
+        </div>
+        <p id="ambient-mode-status" class="ambient-mode-status">Experiencia independiente · animación ambiental configurable</p>
+      </section>
+    </main>
+  </section>
+
   <!-- MODO KARAOKE INDEPENDIENTE: no reutiliza el contenedor del Modo Cine -->
   <section id="karaoke-mode" class="karaoke-mode" role="dialog" aria-modal="true" aria-label="Modo Karaoke" aria-hidden="true" data-layout="simple">
     <div class="karaoke-window">
@@ -2460,6 +2858,7 @@
             <button type="button" data-karaoke-layout="simple" class="active" aria-pressed="true" title="Modo Simple"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16M4 10h12M4 15h16M4 20h9"/></svg><span>Simple</span></button>
             <button type="button" data-karaoke-layout="cover" aria-pressed="false" title="Modo Carátula"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><path d="M14 5h7M14 9h7M3 15h18M3 19h18"/></svg><span>Carátula</span></button>
           </div>
+          <button id="btn-karaoke-translation" class="icon-btn karaoke-translation-toggle" type="button" title="Cambiar visualización de traducción" aria-label="Cambiar visualización de traducción" aria-pressed="false"><span aria-hidden="true">文</span><small>ES</small></button>
           <button id="btn-karaoke-settings" class="icon-btn" type="button" title="Ajustes de Karaoke" aria-label="Ajustes de Karaoke"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h9m4 0h3M4 12h3m4 0h9M4 18h9m4 0h3"/><circle cx="15" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="2" fill="currentColor" stroke="none"/></svg></button>
           <button id="btn-close-karaoke" class="icon-btn" type="button" data-ui-tooltip="Cerrar Karaoke" aria-label="Cerrar Modo Karaoke"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button>
         </div>
@@ -2506,6 +2905,7 @@
         <label class="karaoke-setting-row"><span><strong>Tipo de fondo</strong><small>Personaliza solo la ventana de Karaoke.</small></span><select id="karaoke-background-mode" class="custom-input">
           <option value="normal">Normal</option><option value="black">Negro sólido</option><option value="white">Blanco sólido</option><option value="custom">Color personalizado</option><option value="animated">Ondas reactivas</option><option value="cover">Carátula desenfocada</option><option value="video">Video local</option>
         </select></label>
+        <label class="karaoke-setting-check karaoke-decorated-setting"><input id="karaoke-decorated-lyrics-enabled" type="checkbox"><span><strong>Activar letras decoradas</strong><small>Reutiliza las imágenes y el reconocedor de caracteres de Modo Cine, con un aura luminosa en la palabra activa.</small></span></label>
         <label class="karaoke-setting-row karaoke-bg-color-row" id="karaoke-bg-color-row"><span><strong>Color de fondo</strong><small>Elige un color sólido.</small></span><input id="karaoke-background-color" type="color" value="#11131b" aria-label="Color de fondo personalizado"></label>
         <label class="karaoke-setting-row karaoke-bg-video-row" id="karaoke-bg-video-row"><span><strong>Video de fondo</strong><small>Elige un video desde tu dispositivo. Se usa solo en Karaoke.</small></span><input id="karaoke-background-file" type="file" accept="video/*" aria-label="Seleccionar video local"></label>
         <p class="karaoke-settings-help">El video local se mantiene mientras esta pestaña siga abierta; por seguridad del navegador, tendrás que seleccionarlo de nuevo después de recargar.</p>
@@ -2528,9 +2928,12 @@
     <div class="modal-window calibrate-window">
       <div class="modal-header">
         <h3>Calibrar Letras</h3>
-        <button id="btn-close-calibrate" class="icon-btn" title="Cerrar">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
+        <div class="calibrate-header-actions">
+          <button id="btn-open-calibrate-lyrics-help" class="icon-btn btn-studio-square" type="button" title="Ayuda de Calibrar Letras" aria-label="Ayuda de Calibrar Letras">?</button>
+          <button id="btn-close-calibrate" class="icon-btn" title="Cerrar" aria-label="Cerrar Calibrar Letras">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
       </div>
       <div class="calibrate-body">
         <div class="calibrate-field">
@@ -2565,6 +2968,10 @@
         <button id="btn-open-lyrics-custom" class="menu-opt-btn" type="button">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.93 4.93 7.05 7.05M16.95 16.95 19.07 19.07M2 12h3M19 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/></svg>
           Personalizar letras
+        </button>
+        <button id="btn-open-lyrics-search" class="menu-opt-btn lyrics-search-entry" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+          Buscar letras
         </button>
 
         <button id="btn-lyrics-studio" class="menu-opt-btn">
@@ -2621,8 +3028,92 @@
     </div>
   </div>
 
+  <!-- B90: buscador web y editor seguro de letras; reutiliza el almacenamiento de canciones existente. -->
+  <div class="modal-overlay hidden" id="modal-lyrics-search" aria-hidden="true">
+    <div class="modal-window lyrics-search-window" role="dialog" aria-modal="true" aria-labelledby="lyrics-search-title">
+      <div class="modal-header lyrics-search-header">
+        <div>
+          <h3 id="lyrics-search-title">Buscar letras</h3>
+          <p class="lyrics-search-subtitle">Busca una fuente, pega la letra y guárdala en la canción actual.</p>
+        </div>
+        <button id="btn-close-lyrics-search" class="icon-btn" type="button" title="Guardar y cerrar" aria-label="Guardar y cerrar buscador de letras">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="lyrics-search-body">
+        <div class="lyrics-search-track-fields">
+          <label for="lyrics-search-title-input">Canción
+            <input id="lyrics-search-title-input" class="custom-input" type="text" maxlength="180" placeholder="Nombre de la canción" autocomplete="off">
+          </label>
+          <label for="lyrics-search-artist-input">Artista
+            <input id="lyrics-search-artist-input" class="custom-input" type="text" maxlength="180" placeholder="Nombre del artista" autocomplete="off">
+          </label>
+        </div>
+        <div class="lyrics-search-source-heading"><strong>Fuentes de búsqueda</strong><span>Elige una; la estrella la marca como favorita.</span></div>
+        <div class="lyrics-search-source-list" role="group" aria-label="Fuentes para buscar letras">
+          <div class="lyrics-search-source-card">
+            <button class="lyrics-search-source-select active" type="button" data-lyrics-source="letras" aria-pressed="true" aria-label="Buscar con Letras.com">
+              <span class="lyrics-search-logo-wrap"><img data-source-icon="letras" src="img/fuentes-letras/letras.png" alt="" loading="lazy"><span class="lyrics-search-logo-fallback">Le</span></span>
+              <span class="lyrics-search-source-brand">
+                <img class="lyrics-search-wordmark" data-source-wordmark="letras" src="img/fuentes-letras/letras-texto.png" alt="Letras.com" decoding="async">
+                <span class="lyrics-search-source-name">Letras.com</span>
+              </span>
+            </button>
+            <button class="lyrics-search-source-favorite" type="button" data-favorite-source="letras" aria-label="Marcar Letras.com como favorita" title="Marcar como favorita">☆</button>
+          </div>
+          <div class="lyrics-search-source-card">
+            <button class="lyrics-search-source-select" type="button" data-lyrics-source="google" aria-pressed="false" aria-label="Buscar con Google">
+              <span class="lyrics-search-logo-wrap"><img data-source-icon="google" src="img/fuentes-letras/google.png" alt="" loading="lazy"><span class="lyrics-search-logo-fallback">G</span></span>
+              <span class="lyrics-search-source-brand">
+                <img class="lyrics-search-wordmark" data-source-wordmark="google" src="img/fuentes-letras/google-texto.png" alt="Google" decoding="async">
+                <span class="lyrics-search-source-name">Google</span>
+              </span>
+            </button>
+            <button class="lyrics-search-source-favorite" type="button" data-favorite-source="google" aria-label="Marcar Google como favorita" title="Marcar como favorita">☆</button>
+          </div>
+          <div class="lyrics-search-source-card">
+            <button class="lyrics-search-source-select" type="button" data-lyrics-source="genius" aria-pressed="false" aria-label="Buscar con Genius">
+              <span class="lyrics-search-logo-wrap"><img data-source-icon="genius" src="img/fuentes-letras/genius.png" alt="" loading="lazy"><span class="lyrics-search-logo-fallback">Ge</span></span>
+              <span class="lyrics-search-source-brand">
+                <img class="lyrics-search-wordmark" data-source-wordmark="genius" src="img/fuentes-letras/genius-texto.png" alt="Genius" decoding="async">
+                <span class="lyrics-search-source-name">Genius</span>
+              </span>
+            </button>
+            <button class="lyrics-search-source-favorite" type="button" data-favorite-source="genius" aria-label="Marcar Genius como favorita" title="Marcar como favorita">☆</button>
+          </div>
+        </div>
+        <div class="lyrics-search-text-wrap">
+          <label for="lyrics-search-textarea">Letras de la canción</label>
+          <textarea id="lyrics-search-textarea" spellcheck="false" placeholder="Pega aquí la letra completa…"></textarea>
+          <p class="lyrics-search-hint"><kbd>Ctrl</kbd> + <kbd>b</kbd> limpia líneas vacías y espacios sobrantes; <kbd>Ctrl</kbd> + <kbd>V</kbd> pega texto en este cuadro. También puedes usar «Limpiar letras».</p>
+        </div>
+        <div class="lyrics-search-actions">
+          <button id="btn-lyrics-search-web" class="menu-opt-btn primary-opt" type="button">Buscar en web</button>
+          <button id="btn-clean-lyrics-search" class="menu-opt-btn" type="button">Limpiar letras</button>
+          <button id="btn-save-lyrics-search" class="save-btn" type="button">Guardar letras</button>
+        </div>
+        <p id="lyrics-search-status" class="lyrics-search-status" role="status" aria-live="polite">Los cambios se guardan automáticamente en la canción activa.</p>
+      </div>
+    </div>
+  </div>
+
   <audio id="audio-player-1" crossorigin="anonymous"></audio>
   <audio id="audio-player-2" crossorigin="anonymous"></audio>
+
+  <!-- B78: ayuda contextual de Calibrar Letras (ventana previa al Estudio). -->
+  <div class="modal-overlay hidden" id="modal-calibrate-lyrics-help" aria-hidden="true">
+    <div class="modal-window b78-calibrate-lyrics-help-window" role="dialog" aria-modal="true" aria-labelledby="b78-calibrate-lyrics-help-title">
+      <div class="modal-header"><h3 id="b78-calibrate-lyrics-help-title">Ayuda de Calibrar Letras</h3><button id="btn-close-calibrate-lyrics-help" class="icon-btn" type="button" title="Cerrar ayuda" aria-label="Cerrar ayuda"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+      <ol class="b78-calibrate-help-steps">
+        <li><b>Tamaño de letra.</b> Ajusta la escala de las letras que se muestran durante la reproducción.</li>
+        <li><b>Velocidad.</b> Ajusta la velocidad de desplazamiento de las letras sin cambiar la velocidad del audio.</li>
+        <li><b>Desfase.</b> Usa Retroceso o Adelanto para corregir si la letra aparece antes o después de la voz.</li>
+        <li><b>BPM.</b> Introduce el tempo de la canción cuando lo conozcas. Se utiliza como referencia de ajuste y no sustituye una calibración precisa.</li>
+        <li><b>Estudio de Letras.</b> Pulsa «Abrir Modo Estudio de Letras» para importar o editar líneas, marcar sus tiempos y guardar la sincronización.</li>
+        <li><b>Guardar.</b> Confirma los ajustes cuando termines. Las líneas, las marcas de TAP SYNC y las traducciones se guardan como datos propios de la canción.</li>
+      </ol>
+    </div>
+  </div>
 
   <!-- MODO ESTUDIO DE LETRAS -->
   <div class="modal-overlay hidden" id="modal-studio-help">
@@ -2636,7 +3127,7 @@
       <ul class="studio-help-list">
         <li><b>1. Escucha atenta y volumen.</b> Sube el volumen o usa audífonos para escuchar el momento exacto en que inicia cada sílaba.</li>
         <li><b>2. Velocidad y retroceso.</b> Si el tema es rápido, usa velocidad 0.5x o 0.75x y el botón -5s para repetir versos difíciles.</li>
-        <li><b>3. Tap-Sync.</b> Presiona Tap-Sync (o la barra espaciadora) justo al inicio de cada verso para asignar el tiempo en tiempo real.</li>
+        <li><b>3. TAP SYNC.</b> En Letras Normales, pulsa al inicio de cada verso para marcar su tiempo. En Calibración Karaoke, pulsa TAP SYNC (o la barra espaciadora) justo al inicio de cada palabra: la palabra que toca se resalta y luego se señala la siguiente.</li>
         <li><b>4. Archivos y retoque.</b> Arrastra archivos .txt o .lrc para cargar letras de golpe, y retoca marcas desfasadas con los botones de +/- segundos.</li>
         <li><b>5. No hace falta terminar de una sola vez.</b> Todo se guarda solo en cada marca — puedes cerrar el Estudio y seguir calibrando otro día desde donde quedaste.</li>
         <li><b>6. Empieza por los coros.</b> Si una canción tiene coros repetidos, cronometra el primero con calma; el Ajuste en Lote te sirve después para correr solo un tramo si algo se desfasa.</li>
@@ -2645,12 +3136,79 @@
     </div>
   </div>
 
+  <!-- B77: ayuda exclusiva de calibración TAP SYNC; la ayuda normal anterior no se sustituye. -->
+  <div class="modal-overlay hidden" id="modal-karaoke-help" aria-hidden="true">
+    <div class="modal-window b77-karaoke-help-window" role="dialog" aria-modal="true" aria-labelledby="karaoke-help-title">
+      <div class="modal-header"><h3 id="karaoke-help-title">Ayuda de Calibración Karaoke · TAP SYNC</h3><button id="btn-close-karaoke-help" class="icon-btn" type="button" title="Cerrar ayuda" aria-label="Cerrar ayuda"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+      <p class="b77-help-intro">La meta es guardar el instante exacto de cada palabra cantada. La ayuda es distinta de la del Estudio de Letras normal.</p>
+      <div class="b77-tap-legend" aria-label="Ejemplo de palabra anterior y palabra actual">
+        <div class="b77-tap-demo-words"><span class="b77-tap-word b77-tap-word-previous">veo</span><span class="b77-tap-word b77-tap-word-current">por</span><span class="b77-tap-word">la</span><span class="b77-tap-word">ventana</span></div>
+        <div class="b77-tap-legend-row"><span class="b77-tap-legend-swatch previous"></span><span><b>Aura morada/marrón suave — palabra anterior:</b> «veo» ya fue marcada con TAP SYNC; queda como referencia de la marca anterior.</span></div>
+        <div class="b77-tap-legend-row"><span class="b77-tap-legend-swatch current"></span><span><b>Contorno de selección — palabra actual:</b> «por» espera el siguiente toque. Pulsa TAP SYNC cuando escuches esa palabra.</span></div>
+      </div>
+      <ol class="b77-help-steps">
+        <li><b>Primero prepara las líneas.</b> En Letras Normales importa la letra y marca el comienzo de cada línea.</li>
+        <li><b>Abre Calibración Karaoke.</b> Reproduce la canción y sigue la línea que está sonando.</li>
+        <li><b>Pulsa TAP SYNC una vez por palabra.</b> Cada toque guarda el tiempo de la palabra seleccionada y avanza a la siguiente.</li>
+        <li><b>Lee los indicadores.</b> El estado indica palabra anterior, siguiente palabra y progreso de la línea actual.</li>
+        <li><b>Corrige una marca.</b> Toca directamente la palabra que quieres corregir durante la reproducción y usa sus controles de ±ms para pequeños ajustes.</li>
+        <li><b>No se mezclan las dos herramientas.</b> La traducción se edita en Letras Normales; TAP SYNC sigue dedicado a la sincronización por palabra.</li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- B78: ayuda propia de Calibrar traducción y Modo G. -->
+  <div class="modal-overlay hidden" id="modal-translation-help" aria-hidden="true">
+    <div class="modal-window b78-translation-help-window" role="dialog" aria-modal="true" aria-labelledby="b78-translation-help-title">
+      <div class="modal-header"><h3 id="b78-translation-help-title">Ayuda de Calibrar traducción · Modo G</h3><button id="btn-close-translation-help" class="icon-btn" type="button" aria-label="Cerrar ayuda" title="Cerrar ayuda"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+      <ol class="b78-translation-help-steps">
+        <li><b>Pega el bloque completo.</b> Copia las líneas originales y traducidas de la página donde las encontraste, una línea por renglón.</li>
+        <li><b>Elige los idiomas.</b> Indica qué idioma es el original y cuál es la traducción. Puedes usar idiomas personalizados.</li>
+        <li><b>Elige el patrón.</b> Opción A: las líneas impares (1, 3, 5…) son originales. Opción B: las líneas impares son traducciones. Las líneas pares corresponden al otro idioma.</li>
+        <li><b>Previsualiza.</b> Glasstrack forma las parejas, informa si las líneas quedan incompletas y las compara con la letra actual.</li>
+        <li><b>Aplica solo tras revisar.</b> Si hace falta sustituir la letra original, marca la opción de sustitución. Las marcas de tiempo se mantienen para líneas que sigan coincidiendo; las que cambien necesitarán calibración.</li>
+        <li><b>Guarda.</b> La traducción se almacena separada del original. No uses TAP SYNC aquí; esa herramienta sigue siendo para calibrar el tiempo de las palabras cantadas.</li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- B77: opciones de exportación LRC individual y masiva. -->
+  <div class="modal-overlay hidden" id="modal-studio-export" aria-hidden="true">
+    <div class="modal-window b77-studio-export-window" role="dialog" aria-modal="true" aria-labelledby="studio-export-title">
+      <div class="modal-header"><h3 id="studio-export-title">Exportar letras sincronizadas</h3><button id="btn-close-studio-export" class="icon-btn" type="button" title="Cerrar" aria-label="Cerrar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+      <p class="b77-export-description">Solo aparecerán canciones con líneas que tengan tiempos válidos para exportar a .lrc.</p>
+      <div class="b77-export-actions">
+        <button type="button" id="btn-export-current-lrc" class="menu-opt-btn">Exportar solo la canción actual (.lrc)</button>
+        <button type="button" id="btn-export-all-lrc-zip" class="menu-opt-btn">Exportar todas en un ZIP</button>
+        <button type="button" id="btn-export-all-lrc-individual" class="menu-opt-btn">Descargar todas por separado</button>
+        <button type="button" id="btn-export-select-songs" class="menu-opt-btn">Elegir canciones…</button>
+      </div>
+      <section id="b77-export-selection-panel" class="b77-export-selection-panel hidden">
+        <div class="b77-export-selection-toolbar"><span id="b77-export-selection-count">0 canciones seleccionadas</span><div><button type="button" id="btn-export-select-all-lrc" class="studio-mini-btn">Seleccionar todo</button><button type="button" id="btn-export-deselect-all-lrc" class="studio-mini-btn">Desmarcar todo</button></div></div>
+        <div id="b77-export-song-list" class="b77-export-song-list"></div>
+        <div class="b77-export-selected-actions"><button type="button" id="btn-export-selected-lrc-zip" class="menu-opt-btn primary-opt">Exportar selección en ZIP</button><button type="button" id="btn-export-selected-lrc-individual" class="menu-opt-btn">Descargar selección por separado</button></div>
+      </section>
+      <p id="b77-export-note" class="b77-export-note" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <div class="modal-overlay hidden" id="modal-translation-manual" aria-hidden="true">
+    <div class="modal-window b77-translation-manual-window" role="dialog" aria-modal="true" aria-labelledby="translation-manual-title">
+      <div class="modal-header"><h3 id="translation-manual-title">Texto de traducción</h3><button id="btn-close-translation-manual" class="icon-btn" type="button" title="Cerrar" aria-label="Cerrar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+      <p class="b77-translation-intro">Pega o escribe una traducción con una línea por cada verso original. Para evitar asociaciones incorrectas, el número de líneas debe coincidir.</p>
+      <textarea id="b77-translation-manual-text" rows="10" placeholder="Una línea traducida por cada verso original…"></textarea>
+      <div class="b77-translation-footer"><button id="btn-apply-translation-manual" class="save-btn" type="button">Aplicar líneas</button><button id="btn-cancel-translation-manual" class="menu-opt-btn" type="button">Cancelar</button></div>
+      <p id="b77-translation-manual-status" class="b77-translation-status" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+
   <div class="lyrics-studio" id="lyrics-studio">
     <div class="studio-header">
       <h3>Modo Estudio de Letras</h3>
       <div class="studio-tabs">
         <button id="studio-tab-lines" class="studio-tab-btn active" data-tab="lines">Letras Normales</button>
-        <button id="studio-tab-karaoke" class="studio-tab-btn" data-tab="karaoke">Calibración Karaoke</button>
+        <button id="studio-tab-karaoke" class="studio-tab-btn" data-tab="karaoke">Calibrar Karaoke</button>
+        <button id="studio-tab-translation" class="studio-tab-btn" data-tab="translation">Calibrar traducción</button>
       </div>
       <div class="studio-header-actions">
         <button id="btn-studio-help" class="icon-btn btn-studio-square" title="Ayuda">?</button>
@@ -2690,14 +3248,14 @@
           <button class="studio-speed-btn" data-speed="0.75">0.75x</button>
           <button class="studio-speed-btn active" data-speed="1">1.0x</button>
         </div>
-        <button id="btn-tap-sync" class="btn-tap-sync">TAP SYNC<br><span>(o barra espaciadora)</span></button>
+        <button id="btn-tap-sync" class="btn-tap-sync" type="button" aria-label="Tap Sync: marcar el tiempo de la línea o palabra activa">TAP SYNC<br><span id="btn-tap-sync-mode-hint">(o barra espaciadora)</span></button>
       </div>
 
       <div class="studio-panel">
         <div class="studio-dropzone" id="studio-dropzone">
-          <p>Arrastra un archivo <b>.txt</b> o <b>.lrc</b> aquí</p>
+          <p>Arrastra un archivo <b>.txt</b>, <b>.lrc</b> o <b>.lrx</b> aquí</p>
           <button id="btn-studio-browse" class="menu-opt-btn">Buscar archivo</button>
-          <input type="file" id="input-studio-file" accept=".txt,.lrc" hidden>
+          <input type="file" id="input-studio-file" accept=".txt,.lrc,.lrx" hidden>
         </div>
 
         <div class="studio-batch-row">
@@ -2719,10 +3277,11 @@
         </ul>
 
         <div class="studio-karaoke-panel hidden" id="studio-karaoke-panel">
-          <p class="studio-karaoke-hint">El Tap-Sync general está desactivado aquí, pero puedes tocar cada palabra justo cuando se canta para marcar su tiempo exacto — usa los botones ±ms solo para ajustar fino después.</p>
+          <p class="studio-karaoke-hint">TAP SYNC marca las palabras una por una en el instante exacto en que se cantan. Pulsa TAP SYNC o la barra espaciadora para guardar la palabra resaltada y pasar a la siguiente. También puedes tocar una palabra concreta para corregirla; los botones ±ms sirven para el ajuste fino.</p>
           <div class="studio-karaoke-line-progress-wrap">
             <div class="studio-karaoke-line-progress-container"><div class="studio-karaoke-line-progress-bar" id="studio-karaoke-line-progress"></div></div>
-            <div class="studio-karaoke-line-progress-label">Progreso de la línea actual</div>
+            <div class="studio-karaoke-line-progress-label" id="studio-karaoke-line-progress-label">Progreso de la línea actual</div>
+            <div class="studio-karaoke-tap-status" id="studio-karaoke-tap-status" aria-live="polite">Esperando la línea activa…</div>
           </div>
           <div class="studio-karaoke-context" id="studio-karaoke-prev-line"></div>
           <div class="studio-karaoke-words" id="studio-karaoke-words">
@@ -2730,28 +3289,97 @@
           </div>
           <div class="studio-karaoke-context" id="studio-karaoke-next-line"></div>
         </div>
+  <!-- B79: Calibrar traducción depurado; la ayuda usa el botón contextual del encabezado. -->
+  <!-- B80: protección de biblioteca con comprobación diferida de 30 segundos. -->
+  <div class="studio-translation-panel hidden" id="studio-translation-panel" aria-hidden="true">
+    <div class="studio-translation-inner" role="region" aria-labelledby="lyrics-translation-title">
+      <div class="modal-header"><h3 id="lyrics-translation-title">Calibrar traducción</h3><button id="btn-close-lyrics-translation" class="icon-btn" type="button" title="Volver a Letras Normales" aria-label="Volver a Letras Normales"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+      <p id="b77-translation-track" class="b77-translation-track">Selecciona una canción para comenzar.</p>
+      <p class="b77-translation-intro">El texto original se mantiene arriba y la traducción se guarda por separado debajo de cada verso. Los tiempos existentes no se cambian.</p>
+      <details class="b78-g-mode" id="b78-g-mode">
+        <summary><span class="b78-g-summary-icon" aria-hidden="true">G</span><span><strong>Modo G · Reconstruir texto bilingüe</strong><small>Pega toda la letra con ambos idiomas alternados y elige qué idioma está en las líneas impares.</small></span></summary>
+        <div class="b78-g-body">
+          <label class="b78-g-input-label" for="b78-g-raw-text">Texto completo mezclado
+            <textarea id="b78-g-raw-text" rows="7" placeholder="Pega aquí la letra completa, alternando una línea del idioma original y una línea de su traducción. No se cargará ninguna canción de ejemplo."></textarea>
+          </label>
+          <div class="b78-g-language-row">
+            <label class="b77-translation-language-control" for="b78-g-original-language">Idioma original
+              <select id="b78-g-original-language">
+                <option value="en" selected>Inglés</option><option value="es">Español</option><option value="pt">Portugués</option><option value="fr">Francés</option><option value="de">Alemán</option><option value="it">Italiano</option><option value="ja">Japonés</option><option value="ko">Coreano</option><option value="zh">Chino</option><option value="ru">Ruso</option><option value="other">Otro idioma…</option>
+              </select>
+              <input id="b78-g-original-language-name" class="hidden" type="text" maxlength="40" placeholder="Nombre del idioma original">
+            </label>
+            <label class="b77-translation-language-control" for="b78-g-target-language">Idioma traducido
+              <select id="b78-g-target-language">
+                <option value="es" selected>Español</option><option value="en">Inglés</option><option value="pt">Portugués</option><option value="fr">Francés</option><option value="de">Alemán</option><option value="it">Italiano</option><option value="ja">Japonés</option><option value="ko">Coreano</option><option value="zh">Chino</option><option value="ru">Ruso</option><option value="other">Otro idioma…</option>
+              </select>
+              <input id="b78-g-target-language-name" class="hidden" type="text" maxlength="40" placeholder="Nombre del idioma traducido">
+            </label>
+          </div>
+          <fieldset class="b78-g-patterns"><legend>¿Qué idioma aparece primero?</legend>
+            <label><input type="radio" name="b78-g-pattern" value="original-odd" checked><span><b>Opción A · Original arriba</b><small>Líneas 1, 3, 5… original; líneas 2, 4, 6… traducción.</small></span></label>
+            <label><input type="radio" name="b78-g-pattern" value="translation-odd"><span><b>Opción B · Traducción arriba</b><small>Líneas 1, 3, 5… traducción; líneas 2, 4, 6… original.</small></span></label>
+          </fieldset>
+          <div id="b78-g-dropzone" class="b77-translation-dropzone b78-g-dropzone" tabindex="0">También puedes arrastrar aquí el archivo completo con los dos idiomas.</div>
+          <div class="b78-g-actions"><button id="btn-b78-g-preview" class="menu-opt-btn" type="button">Reconocer y previsualizar</button><button id="btn-b78-g-import-file" class="menu-opt-btn" type="button">Importar texto bilingüe</button><input id="input-b78-g-file" type="file" accept=".txt,.lrc,.lrx,.srt,.vtt,.lyrics,text/plain" hidden></div>
+          <div id="b78-g-preview" class="b78-g-preview hidden" aria-live="polite"></div>
+          <label id="b78-g-replace-wrap" class="b78-g-replace-wrap hidden"><input type="checkbox" id="b78-g-replace-original"><span><b>Usar también la letra original reconocida</b><small>Actívalo solo si quieres sustituir el texto original actual. Las marcas solo se conservarán para líneas que sigan coincidiendo con seguridad.</small></span></label>
+          <button id="btn-b78-g-apply" class="save-btn" type="button" disabled>Aplicar parejas al editor</button>
+          <p id="b78-g-status" class="b77-translation-status" role="status" aria-live="polite"></p>
+        </div>
+      </details>
+      <div class="b77-translation-toolbar">
+        <label class="b77-translation-language-control" for="b77-translation-language">Idioma de traducción
+          <select id="b77-translation-language" aria-label="Idioma de traducción">
+            <option value="es">Español</option><option value="en">Inglés</option><option value="pt">Portugués</option><option value="fr">Francés</option><option value="de">Alemán</option><option value="it">Italiano</option><option value="ja">Japonés</option><option value="ko">Coreano</option><option value="zh">Chino</option><option value="ru">Ruso</option><option value="other">Otro idioma…</option>
+          </select>
+          <input id="b77-translation-language-name" type="text" maxlength="40" placeholder="Nombre del idioma" aria-label="Nombre del otro idioma" class="hidden">
+        </label>
+        <button id="btn-open-translation-manual" class="menu-opt-btn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 20 9-5-9-5-9 5 9 5Z"/><path d="M12 12V3m-3 3 3-3 3 3"/></svg> Escribir o pegar texto</button><button id="btn-translation-file" class="menu-opt-btn" type="button">Importar traducción</button><input id="input-translation-file" type="file" accept=".txt,.lrc,.lrx,.srt,.vtt,.lyrics,text/plain" hidden></div>
+      <div id="b77-translation-dropzone" class="b77-translation-dropzone" tabindex="0">Arrastra aquí un archivo .txt, .lrc, .lrx, .srt o .vtt, o utiliza «Importar archivo».</div>
+      <div id="b77-translation-lines" class="b77-translation-lines"><p class="empty-msg">La canción no contiene versos que traducir.</p></div>
+      <div class="b78-translation-management"><button id="btn-b78-translation-delete" class="studio-mini-btn studio-mini-danger" type="button">Eliminar traducción de este idioma</button></div>
+      <div class="b77-translation-footer"><button id="btn-save-lyrics-translation" class="save-btn" type="button">Guardar traducción</button><button id="btn-cancel-lyrics-translation" class="menu-opt-btn" type="button">Volver a Letras Normales</button></div>
+      <p id="b77-translation-status" class="b77-translation-status" role="status" aria-live="polite"></p>
+    </div>
+  </div>
       </div>
     </div>
   </div>
 
-  <!-- MODO VEHÍCULO -->
-  <div class="vehicle-mode" id="vehicle-mode">
+  <!-- MODO VEHÍCULO: salida segura, cola rápida y perfiles independientes -->
+  <div class="vehicle-mode" id="vehicle-mode" aria-hidden="true" inert>
     <div class="cinema-bg" id="vehicle-bg"></div>
-    <button id="btn-exit-vehicle" class="icon-btn vehicle-exit" title="Salir del Modo Vehículo">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    <div class="vehicle-corner-controls" aria-label="Opciones rápidas del Modo Vehículo">
+      <button id="btn-vehicle-night-toggle" class="vehicle-corner-btn" type="button" title="Perfil nocturno" aria-label="Activar perfil nocturno" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"/><path d="M17 3v4M15 5h4"/></svg></button>
+      <button id="btn-vehicle-contrast-toggle" class="vehicle-corner-btn" type="button" title="Alto contraste" aria-label="Activar alto contraste" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z"/></svg></button>
+    </div>
+    <button id="btn-exit-vehicle" class="icon-btn vehicle-exit" type="button" title="Salir del Modo Vehículo" aria-label="Salir del Modo Vehículo">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
     </button>
-    <img id="vehicle-cover" class="vehicle-cover-art" src="" alt="Portada">
+    <img id="vehicle-cover" class="vehicle-cover-art" src="" alt="Portada actual">
     <h2 id="vehicle-title">-</h2>
     <p id="vehicle-artist">-</p>
+    <button id="btn-vehicle-queue-toggle" class="vehicle-queue-trigger" type="button" aria-expanded="false" aria-controls="vehicle-queue-panel"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 15 3 3-3 3"/></svg><span>Cola rápida</span></button>
+    <div id="vehicle-next-preview" class="vehicle-next-preview" aria-hidden="true">
+      <span class="vehicle-next-kicker">SIGUIENTE</span>
+      <img id="vehicle-next-cover" src="" alt="Portada de la próxima canción">
+      <div class="vehicle-next-meta"><strong id="vehicle-next-title">-</strong><small id="vehicle-next-artist">-</small></div>
+    </div>
+    <section id="vehicle-queue-panel" class="vehicle-queue-panel hidden" role="dialog" aria-modal="false" aria-labelledby="vehicle-queue-title" aria-hidden="true">
+      <header class="vehicle-queue-header"><div><h3 id="vehicle-queue-title">Cola rápida</h3><p>Próximas canciones de la cola actual</p></div><button id="btn-vehicle-queue-close" type="button" class="vehicle-queue-close" aria-label="Cerrar cola rápida" title="Cerrar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
+      <label class="vehicle-queue-preview-setting"><input type="checkbox" id="toggle-vehicle-auto-preview" checked> Animar la siguiente carátula al final</label>
+      <div id="vehicle-queue-list" class="vehicle-queue-list"><p class="empty-msg">Carga canciones para ver la cola.</p></div>
+    </section>
     <div class="vehicle-controls">
-      <button id="vehicle-prev" class="icon-btn vehicle-btn" title="Anterior">
-        <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+      <button id="vehicle-prev" class="icon-btn vehicle-btn" type="button" title="Anterior" aria-label="Canción anterior">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
       </button>
-      <button id="vehicle-play" class="btn-play vehicle-btn-play" title="Reproducir / Pausa">
-        <svg id="vehicle-play-icon" width="38" height="38" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      <button id="vehicle-play" class="btn-play vehicle-btn-play" type="button" title="Reproducir / Pausa" aria-label="Reproducir o pausar">
+        <svg id="vehicle-play-icon" width="38" height="38" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
       </button>
-      <button id="vehicle-next" class="icon-btn vehicle-btn" title="Siguiente">
-        <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+      <button id="vehicle-next" class="icon-btn vehicle-btn" type="button" title="Siguiente" aria-label="Siguiente canción">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
       </button>
     </div>
   </div>
@@ -3015,64 +3643,99 @@
     </div>
   </div>
 
-  <!-- MODAL INFORMACIÓN DE LA APLICACIÓN -->
+  <!-- MODAL INFORMACIÓN DEL REPRODUCTOR -->
   <div class="modal-overlay hidden" id="modal-app-info">
     <div class="modal-window app-info-window">
       <button id="btn-close-app-info" class="icon-btn app-info-close" title="Cerrar">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
-      <div class="app-info-body">
+      <div class="app-info-body app-info-body-compact app-info-body-b84">
         <div class="app-info-header">
-        <img src="img/tu_logo.png" alt="GLASSTRACK Logo" style="max-height: 60px; width: auto; display: block; margin: 0 auto 10px;">
-          <h2>💎 GLASSTRACK PRO</h2>
-          <p class="app-info-meta">Desarrollado y Diseñado por: <b>Keylefs RT</b></p>
-          <p class="app-info-meta">Versión: B30 (Glassmorphism &amp; DSP Engine)</p>
+          <span class="app-info-kicker">REPRODUCTOR MUSICAL LOCAL</span>
+          <h2>Glasstrack Pro</h2>
+          <p class="app-info-meta" id="app-info-version-label">Versión B90 · Buscador web y editor de letras</p>
+          <p class="app-info-meta">Creado y desarrollado por <b>Keylefs RT</b></p>
         </div>
 
         <div class="app-info-section">
-          <h4>📌 Resumen General</h4>
-          <p>Esta aplicación es un reproductor de música web de alta fidelidad, ideado para ofrecer una experiencia auditiva y visual completa directamente en el navegador. Combina una interfaz limpia basada en la estética Glassmorphism (efecto cristal traslúcido) con un potente motor de procesamiento de sonido en tiempo real (Web Audio API) y almacenamiento local persistente sin servidores externos (IndexedDB).</p>
+          <h4>Acerca de Glasstrack Pro</h4>
+          <p>Glasstrack Pro es un reproductor para escuchar y organizar música local con control sobre la biblioteca, los perfiles, las letras, el sonido y la apariencia. La interfaz utiliza paneles translúcidos y colores personalizables; los modos especiales son opcionales y no sustituyen el reproductor habitual.</p>
         </div>
 
-        <div class="app-info-section">
-          <h4>⚙️ Funciones y Características Integradas</h4>
-          <p><b>🎛️ Controles de Reproducción y Modos:</b></p>
+        <div class="app-info-section" id="app-info-version-previous">
+          <h4>Versión anterior · B89</h4>
           <ul>
-            <li>Controles esenciales: Reproducir, pausar, pista siguiente, pista anterior y modo aleatorio.</li>
-            <li>Modos de reproducción personalizados y configurables.</li>
-          </ul>
-          <p><b>🔊 Motor de Audio y Ecualización (DSP):</b></p>
-          <ul>
-            <li>Ecualizador multibanda con presets dedicados: Graves, Agudos, Voz, Flat, Bass Boost y Audio 8D.</li>
-            <li>Control e independencia de volumen para voz y música.</li>
-          </ul>
-          <p><b>🎤 Sistema y Estudio de Letras:</b></p>
-          <ul>
-            <li>Modo Cine: Presentación visual ambiental con transparencias independientes.</li>
-            <li>Karaoke de letras: Sincronización y resalte de texto en tiempo real al ritmo de la música.</li>
-            <li>Calibrador de Letras: Ajustes de tamaño de escala, velocidad de desplazamiento, retroceso y adelantado.</li>
-            <li>Editor de Letras: Panel para modificar, borrar o guardar letras personalizadas.</li>
-          </ul>
-          <p><b>🎨 Interfaz Visual y Modos de Pantalla:</b></p>
-          <ul>
-            <li>Estética Glassmorphism con Modo Desenfoque ajustables.</li>
-            <li>Modo Auto, soporte para Pantalla Completa, Mini Reproductor flotante, barra de notificaciones y animaciones del reproductor.</li>
-          </ul>
-          <p><b>📁 Gestión de Biblioteca y Herramientas:</b></p>
-          <ul>
-            <li>Gestión total de biblioteca y listas de reproducción (Playlists) en IndexedDB.</li>
-            <li>Temporizador de apagado automático.</li>
-            <li>Atajos de teclado intuitivos para un control rápido.</li>
-            <li>Opción de restablecimiento a valores de fábrica.</li>
+            <li><b>Interfaz Celular:</b> ajustes de la barra compacta, el ancho visible y el panel de biblioteca para reducir desplazamientos inesperados en las distribuciones disponibles.</li>
+            <li><b>Distribución:</b> controles de tamaño, separación y márgenes con valores visibles y actualización inmediata de la vista previa.</li>
+            <li><b>Letras y calibración:</b> estado de traducción revisado para no tratar como traducidas las canciones que aún no tienen traducción calibrada.</li>
+            <li><b>Mini reproductor:</b> controles y preferencias conectados a la reproducción principal, conservando una sola instancia de audio.</li>
+            <li><b>Protección de biblioteca:</b> las correcciones de interfaz no deben borrar canciones, perfiles ni datos guardados.</li>
           </ul>
         </div>
 
+        <div class="app-info-section" id="app-info-version-current">
+          <h4>Esta actualización · B90</h4>
+          <ul>
+            <li><b>Buscador de letras:</b> nuevo acceso debajo de «Personalizar letras» en «Calibrar Letras», con fuentes seleccionables de Letras.com, Google y Genius.</li>
+            <li><b>Iconos y nombres de fuentes:</b> admite iconos PNG y logotipos tipográficos pequeños en <code>img/fuentes-letras/</code>; si falta una imagen, conserva un respaldo visual.</li>
+            <li><b>Editor de letras:</b> permite pegar o corregir el texto de la canción activa sin sustituir el editor ni el almacenamiento existentes.</li>
+            <li><b>Limpieza rápida:</b> el botón «Limpiar letras» y el atajo Ctrl+b eliminan líneas vacías y espacios sobrantes, conservando el texto de los versos y las marcas de tiempo LRC.</li>
+            <li><b>Correcciones del parche B90:</b> el buscador queda por encima de «Calibrar Letras»; al cambiar de canción, la visualización de traducción vuelve a normal y el botón se actualiza según la canción actual.</li>
+            <li><b>Guardado:</b> el texto se guarda automáticamente y al pulsar Guardar o cerrar con la X. La búsqueda web se abre en otra pestaña, sin crear una segunda reproducción de audio.</li>
+          </ul>
+          <p class="app-info-note">B90 añade estas herramientas sobre la base B89 y reutiliza su almacenamiento de letras. La revisión estática no sustituye la prueba final en tu navegador con canciones reales.</p>
+        </div>
+
         <div class="app-info-section">
-          <h4>🤝 Créditos y Agradecimientos</h4>
-          <p>Creador y Desarrollador Principal: <b>Keylefs RT</b></p>
-          <p>Agradecimientos: A las comunidades de desarrollo web de código abierto, a los estándares de Web Audio API por hacer posible el procesamiento digital de sonido en el navegador, y a todos los que probaron la aplicación aportando sugerencias para pulir cada detalle.</p>
+          <h4>Estado de la biblioteca</h4>
+          <div class="app-info-diagnostics">
+            <div><span>Canciones disponibles</span><strong id="app-info-total-songs">Consultando…</strong></div>
+            <div><span>Datos de canciones asociados a perfiles</span><strong id="app-info-profile-songs">Consultando…</strong></div>
+            <div><span>Perfiles de canción huérfanos detectados</span><strong id="app-info-orphaned-songs">Consultando…</strong></div>
+            <div><span>Estado de almacenamiento</span><strong id="app-info-library-status">Comprobación pendiente</strong></div>
+            <div><span>Respaldo</span><strong id="app-info-backup-status">Se consulta al abrir la información</strong></div>
+          </div>
+          <p class="app-info-note">Los recuentos se leen del almacenamiento disponible en ese momento. Si no se puede consultar una base de datos, se indicará que no está disponible en vez de inventar un número.</p>
+        </div>
+
+        <div class="app-info-section">
+          <h4>Cómo se mantienen las futuras versiones</h4>
+          <p>Este apartado se actualiza con cada versión entregada. El registro explica las funciones nuevas, los ajustes, las correcciones verificadas y las limitaciones relevantes para que puedas entender qué cambió sin tener que leer el código fuente.</p>
+        </div>
+
+        <div class="app-info-section app-info-credit">
+          <p>Desarrollado por <b>Keylefs RT</b>.</p>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- CONFIGURACIÓN DE ANIMACIÓN DEL FONDO DE CARÁTULA -->
+  <div class="modal-overlay hidden" id="modal-cover-bg-animation">
+    <div class="modal-window b31-cover-bg-dialog" role="dialog" aria-modal="true" aria-labelledby="cover-bg-animation-title">
+      <div class="modal-header">
+        <div><h3 id="cover-bg-animation-title">Movimiento del fondo</h3><p class="setting-desc-small">La animación afecta solo al fondo difuminado.</p></div>
+        <button id="btn-close-cover-bg-animation" class="icon-btn" type="button" title="Cerrar" aria-label="Cerrar configuración de animación">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <label class="b31-control-column"><span>Animación</span>
+        <select id="select-cover-bg-animation" class="custom-select">
+          <option value="none">Estática</option>
+          <option value="rotate">Rotación suave</option>
+          <option value="breathe">Respiración lenta</option>
+          <option value="pulse">Pulso de iluminación</option>
+          <option value="drift">Desplazamiento ambiental</option>
+        </select>
+      </label>
+      <label class="b31-control-row b31-cover-animation-intensity"><span>Intensidad</span>
+        <div class="range-with-value b31-range">
+          <input type="range" id="input-cover-bg-animation-intensity" min="0" max="100" step="5" value="30" aria-label="Intensidad de animación del fondo">
+          <span id="cover-bg-animation-intensity-value" class="setting-value-badge">30%</span>
+        </div>
+      </label>
+      <p class="setting-desc-small">La animación estática está seleccionada por defecto. Usa movimientos sutiles para mantener el texto y los controles legibles.</p>
+      <div class="btn-group-row b31-cover-bg-actions"><button id="btn-save-cover-bg-animation" class="action-btn" type="button">Listo</button></div>
     </div>
   </div>
 
@@ -3163,67 +3826,6 @@
     </div>
   </div>
 
-  <!-- =========================================================
-       GLASSTRACK PRO — SPLASH SCREEN HUD
-       ========================================================= -->
-  <section id="glasstrack-splash" class="glasstrack-splash" aria-label="Carga de Glasstrack Pro">
-    <div class="splash-vignette" aria-hidden="true"></div>
-    <div class="splash-scanlines" aria-hidden="true"></div>
-
-    <div class="splash-version">v2.5 Pro</div>
-
-    <div class="splash-center-panel">
-      <div class="splash-loading-row">
-        <div class="splash-logo-wrap">
-          <img
-            id="splash-logo"
-            class="splash-logo"
-            src="assets/images/logo.png"
-            alt="Glasstrack Pro"
-            draggable="false">
-        </div>
-
-        <div class="splash-spinner" aria-hidden="true">
-          <span></span>
-        </div>
-
-        <div class="splash-loading-copy">
-          <div class="splash-loading-text">
-            <span>cargando...</span>
-            <span id="splash-count">0</span><span>/1230</span>
-          </div>
-          <div id="splash-tip" class="splash-tip">Preparando Glasstrack Pro...</div>
-        </div>
-      </div>
-
-      <button
-        id="btn-skip-splash"
-        class="splash-skip-button"
-        type="button"
-        aria-label="Saltar pantalla de carga">
-        Saltar
-      </button>
-    </div>
-
-    <div id="splash-hud" class="splash-hud" aria-label="Atajos de Glasstrack Pro">
-      <button class="splash-shortcut" type="button" data-splash-action="play" title="Reproducir / Pausar">
-        <kbd>Espacio</kbd><span>Play/Pausa</span>
-      </button>
-      <button class="splash-shortcut" type="button" data-splash-action="hud" title="Ocultar HUD">
-        <kbd>F7</kbd><span>Ocultar HUD</span>
-      </button>
-      <button class="splash-shortcut" type="button" data-splash-action="menu" title="Abrir menú">
-        <kbd>M</kbd><span>Menú</span>
-      </button>
-      <button class="splash-shortcut" type="button" data-splash-action="focus" title="Modo Enfoque">
-        <kbd>F</kbd><span>Modo Enfoque</span>
-      </button>
-      <button class="splash-shortcut" type="button" data-splash-action="close" title="Cerrar">
-        <kbd>Esc</kbd><span>Cerrar</span>
-      </button>
-    </div>
-  </section>
-
 <!-- =========================================================
      GLASSTRACK PRO — MODO VISUAL
      Reproductor visual inspirado en el layout del video/imagen de referencia.
@@ -3246,21 +3848,31 @@
 
   <img id="visual-mode-sticker" class="visual-mode-sticker" alt="" draggable="false" hidden aria-hidden="true">
 
-  <!-- MODO YUKI — presentación alternativa. Se muestra solo cuando se activa en Ajustes. -->
+  <!-- MODO YUKI — escena HUD por capas; reutiliza el fondo seleccionado en Glasstrack. -->
   <section id="visual-mode-yuki" class="visual-mode-yuki" aria-hidden="true">
+    <div class="visual-yuki-scene-grade" aria-hidden="true"></div>
     <div class="visual-yuki-geometry" aria-hidden="true">
       <span class="visual-yuki-geo geo-1"></span>
       <span class="visual-yuki-geo geo-2"></span>
       <span class="visual-yuki-geo geo-3"></span>
       <span class="visual-yuki-geo geo-4"></span>
+      <span class="visual-yuki-geo geo-5"></span>
+      <span class="visual-yuki-geo geo-6"></span>
     </div>
 
     <div class="visual-yuki-particles" aria-hidden="true"></div>
 
     <div class="visual-yuki-topbar" aria-hidden="true">
-      <span>GLASSTRACK / YUKI</span>
+      <span class="visual-yuki-topbrand">
+        <svg class="visual-yuki-topbrand-mark" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <path d="M8 1h4v4h4v4h3v4h-4v4h-4v2H7v-3H3v-4H1V8h4V4h3z" fill="currentColor"/>
+          <path d="M6 8h2v2H6zm6 0h2v2h-2zM8 13h4v1H8z" fill="#201a1d"/>
+        </svg>
+        <span>GLASSTRACK <i>/</i> YUKI</span>
+      </span>
       <span class="visual-yuki-topbar-line"></span>
       <span id="visual-yuki-top-time">00:00</span>
+      <span class="visual-yuki-rec"><i></i> REC</span>
     </div>
 
     <main class="visual-yuki-layout">
@@ -3278,6 +3890,14 @@
           <span class="ring-ray ray-b"></span>
           <span class="ring-ray ray-c"></span>
           <span class="ring-ray ray-d"></span>
+          <span class="ring-tick tick-a"></span>
+          <span class="ring-tick tick-b"></span>
+          <span class="ring-tick tick-c"></span>
+          <span class="ring-tick tick-d"></span>
+          <span class="ring-tick tick-e"></span>
+          <span class="ring-tick tick-f"></span>
+          <span class="ring-tick tick-g"></span>
+          <span class="ring-tick tick-h"></span>
           <i class="ring-star star-a">✦</i>
           <i class="ring-star star-b">✧</i>
           <i class="ring-star star-c">✣</i>
@@ -3295,6 +3915,12 @@
         </div>
         <div class="visual-yuki-cover-frame">
           <img class="visual-yuki-cover" src="" alt="Portada actual" draggable="false">
+          <div class="visual-yuki-cover-hud" aria-hidden="true">
+            <span class="visual-yuki-hud-signal"><i></i><i></i><i></i><i></i></span>
+            <span class="visual-yuki-hud-battery"><i></i></span>
+            <span class="visual-yuki-hud-rec"><i></i> REC</span>
+          </div>
+          <span class="visual-yuki-cover-caption" aria-hidden="true">ARTWORK / NOW PLAYING</span>
           <span class="yuki-corner yc-tl" aria-hidden="true"></span>
           <span class="yuki-corner yc-tr" aria-hidden="true"></span>
           <span class="yuki-corner yc-bl" aria-hidden="true"></span>
@@ -3314,7 +3940,7 @@
 
         <div class="visual-yuki-progress-wrap">
           <div class="visual-yuki-progress-shell">
-            <div class="visual-yuki-progress-track" aria-label="Barra de progreso Yuki">
+            <div class="visual-yuki-progress-track" role="slider" tabindex="0" aria-label="Barra de progreso Yuki" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <div class="visual-yuki-progress-fill"></div>
             </div>
             <div class="visual-yuki-progress-decor" aria-hidden="true">
@@ -3326,24 +3952,31 @@
 
         <div class="visual-yuki-controls" aria-label="Controles Yuki">
           <button type="button" class="visual-yuki-prev" aria-label="Anterior">◀◀</button>
-          <button type="button" class="visual-yuki-play" aria-label="Reproducir o pausar">Ⅱ</button>
+          <button type="button" class="visual-yuki-play" aria-label="Reproducir o pausar" title="Reproducir o pausar"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></svg></button>
           <button type="button" class="visual-yuki-next" aria-label="Siguiente">▶▶</button>
         </div>
 
         <div class="visual-yuki-volume">
           <span>VOL</span>
-          <div class="visual-yuki-volume-track"><span class="visual-yuki-volume-fill"></span></div>
+          <div class="visual-yuki-volume-track" role="slider" tabindex="0" aria-label="Volumen del Modo Yuki" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span class="visual-yuki-volume-fill"></span></div>
           <span class="visual-yuki-volume-value">100%</span>
         </div>
       </section>
     </main>
 
-    <div class="visual-yuki-brand" aria-label="Marca y sticker Yuki">
+    <div class="visual-yuki-brand" aria-label="Firma visual Yuki">
       <div class="visual-yuki-brand-copy">
-        <span>Glasstrack</span>
+        <span class="visual-yuki-brand-kicker">Yuki_i.Music</span>
         <span class="visual-yuki-brand-rule"></span>
       </div>
-      <img class="visual-yuki-sticker" alt="" draggable="false" hidden aria-hidden="true">
+      <svg class="visual-yuki-mascot" viewBox="0 0 48 48" role="img" aria-label="Mascota decorativa Glasstrack" focusable="false">
+        <path d="M8 18V6h8v8h4V2h8v12h4V6h8v12h4v16h-8v8h-8v4h-8v-4h-8v-8H4V18z" fill="rgba(255,255,255,.90)"/>
+        <path d="M12 18h8v4h-4v4h-4zm16 0h8v8h-4v-4h-4z" fill="rgba(var(--visual-primary-rgb),.92)"/>
+        <path d="M16 24h4v4h-4zm12 0h4v4h-4z" fill="#211b20"/>
+        <path d="M20 32h8v3h-8z" fill="#211b20"/>
+        <path d="M4 18h4v12H4zm36 0h4v12h-4z" fill="rgba(255,255,255,.76)"/>
+      </svg>
+      <img class="visual-yuki-sticker" alt="Personaje personalizado" draggable="false" hidden aria-hidden="true">
     </div>
 
     <div class="visual-yuki-bottom-wave" aria-hidden="true">
@@ -3396,7 +4029,7 @@
 
       <div class="visual-mode-controls" aria-label="Controles de reproducción">
         <button id="visual-mode-prev" type="button" aria-label="Anterior" title="Anterior">◀◀</button>
-        <button id="visual-mode-play" class="visual-mode-play" type="button" aria-label="Reproducir o pausar" title="Reproducir o pausar">Ⅱ</button>
+        <button id="visual-mode-play" class="visual-mode-play" type="button" aria-label="Reproducir o pausar" title="Reproducir o pausar"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></svg></button>
         <button id="visual-mode-next" type="button" aria-label="Siguiente" title="Siguiente">▶▶</button>
       </div>
 
@@ -3420,7 +4053,7 @@
   </div>
 </section>
 
-  <script src="script.js?v=glasstrack-b67-data-persistence-20261015"></script>
+  <script src="script.js?v=glasstrack-b90-lyrics-search-patch-20261024"></script>
 <!-- =========================================================
      GLASSTRACK PRO — VISUAL OVERLAY STUDIO
      Editor independiente: no modifica el reproductor normal.

@@ -2,37 +2,673 @@
 // 1. BASE DE DATOS INDEXEDDB Y ESTADO GLOBAL
 // ==========================================
 let db;
-const dbRequest = indexedDB.open("MusicPlayerDB", 5);
+const dbRequest = indexedDB.open("MusicPlayerDB", 6);
+let dbReconnectPromise = null;
+let dbReconnectNoticeAt = 0;
+
+// B87: conserva la base existente y recupera la conexión cerrada sin borrar ni recrear stores.
+function attachMusicPlayerDBConnection(connection) {
+  if (!connection) return null;
+  db = connection;
+  connection.onversionchange = () => {
+    if (db === connection) db = null;
+    try { connection.close(); } catch (_) {}
+    showToast('Glasstrack detectó un cambio de versión del almacenamiento. Está reconectando sin borrar la biblioteca…', 'warning', 5000);
+    reconnectMusicPlayerDatabase().then(() => {
+      if (typeof loadStoredSongs === 'function') return loadStoredSongs();
+    }).then(() => {
+      if (typeof loadStoredBackground === 'function') loadStoredBackground();
+    }).catch(error => {
+      console.warn('B87: no se pudo reconectar automáticamente con IndexedDB:', error);
+      showToast('No se pudo reconectar al almacenamiento. No se ha borrado la biblioteca; cierra otras pestañas de Glasstrack y vuelve a cargar.', 'error', 7000);
+    });
+  };
+  // Algunos navegadores informan un cierre inesperado con onclose. No hacemos nada al
+  // cerrar deliberadamente en onversionchange porque en ese caso db ya es null.
+  connection.onclose = () => {
+    if (db !== connection) return;
+    db = null;
+    reconnectMusicPlayerDatabase().then(() => {
+      if (typeof loadStoredSongs === 'function') return loadStoredSongs();
+    }).then(() => {
+      if (typeof loadStoredBackground === 'function') loadStoredBackground();
+    }).catch(error => console.warn('B87: la reconexión tras el cierre falló:', error));
+  };
+  return connection;
+}
+
+function reconnectMusicPlayerDatabase() {
+  if (db && db.objectStoreNames && db.objectStoreNames.contains('songs')) return Promise.resolve(db);
+  if (dbReconnectPromise) return dbReconnectPromise;
+  dbReconnectPromise = new Promise((resolve, reject) => {
+    let request;
+    try {
+      // Sin versión explícita: vuelve a abrir la versión existente, aunque otra pestaña
+      // ya haya actualizado la base por encima de la versión con la que arrancó esta app.
+      request = indexedDB.open('MusicPlayerDB');
+    } catch (error) { reject(error); return; }
+    request.onblocked = () => {
+      const now = Date.now();
+      if (now - dbReconnectNoticeAt > 5000) {
+        dbReconnectNoticeAt = now;
+        showToast('El almacenamiento está ocupado por otra pestaña de Glasstrack. No se borrarán datos; cierra la otra pestaña para terminar la reconexión.', 'warning', 6500);
+      }
+    };
+    request.onerror = () => reject(request.error || new Error('No se pudo reabrir MusicPlayerDB'));
+    request.onsuccess = () => {
+      const connection = request.result;
+      if (!connection.objectStoreNames || !connection.objectStoreNames.contains('songs')) {
+        try { connection.close(); } catch (_) {}
+        reject(new Error('La base abierta no contiene el almacén songs esperado; no se ha recreado ni vaciado.'));
+        return;
+      }
+      attachMusicPlayerDBConnection(connection);
+      resolve(connection);
+    };
+  }).finally(() => { dbReconnectPromise = null; });
+  return dbReconnectPromise;
+}
 const GLASSTRACK_INITIALIZED_KEY = 'glasstrack_initialized';
 const GLASSTRACK_LIBRARY_COUNT_PREFIX = 'glasstrack_library_count_v1_';
+const GLASSTRACK_LIBRARY_SAFETY_WARNING_KEY = 'glasstrack_library_safety_warning_v1';
 let libraryLoadGeneration = 0;
 let libraryPersistenceRetryAttempted = false;
+// B88: bandera de diagnóstico; una lectura vacía inesperada no autoriza escrituras ni borrados.
+let librarySuspectedMissingAudio = false;
+// Respaldo temporal fuera del almacenamiento del reproductor. Nunca se activa sin consentimiento.
+let autoBackupDirectoryHandle = null;
+let autoBackupTimerId = null;
+let autoBackupDirty = false;
+let autoBackupInProgress = false;
+let autoBackupChangeVersion = 0;
+let autoBackupInitialized = false;
+const AUTO_BACKUP_DIRECTORY_KEY = 'glasstrack_auto_backup_directory_v1';
+const AUTO_BACKUP_ENABLED_KEY = 'glasstrack_auto_backup_enabled_v1';
+const AUTO_BACKUP_INTERVAL_KEY = 'glasstrack_auto_backup_interval_minutes_v1';
+const AUTO_BACKUP_LAST_SUCCESS_KEY = 'glasstrack_auto_backup_last_success_v1';
+const AUTO_BACKUP_STATE_PREFIX = 'glasstrack_auto_backup_state_v1_';
+const SONG_PROFILES_STORE = 'songProfiles';
+// B77: bóveda separada en localStorage para duplicar únicamente fichas/datos de canciones,
+// sin blobs de audio. Así una pérdida de MusicPlayerDB no borra por sí sola las letras y metadatos.
+const GLASSTRACK_SONG_VAULT_PREFIX = 'glasstrack_song_data_vault_v1_';
+const GLASSTRACK_SONG_VAULT_WARNED_KEY = 'glasstrack_song_vault_quota_warned_v1';
+const GLASSTRACK_PROFILE_HAD_SONGS_PREFIX = 'glasstrack_profile_had_songs_v1_';
+const GLASSTRACK_PROFILE_EMPTY_CONFIRMED_PREFIX = 'glasstrack_profile_empty_confirmed_v1_';
+const GLASSTRACK_LYRICS_TRANSLATION_MODE_KEY = 'glasstrack_lyrics_translation_display_mode_v1';
+let lyricsTranslationDisplayMode = 0;
+try { lyricsTranslationDisplayMode = Math.max(0, Math.min(3, Number(localStorage.getItem(GLASSTRACK_LYRICS_TRANSLATION_MODE_KEY)) || 0)); } catch (_) {}
+// B79: estados temporales de letras decoradas dentro del ciclo de traducción de Modo Cine.
+// Al entrar en traducción, ambos comienzan en estilo normal; la preferencia general queda intacta.
+let cinemaTranslationOriginalDecorated = false;
+let cinemaTranslationTextDecorated = false;
+const GLASSTRACK_LYRICS_TRANSLATION_LANGUAGE_KEY = 'glasstrack_lyrics_translation_display_language_v1';
+const GLASSTRACK_LYRICS_TRANSLATION_EDITOR_LANGUAGE_KEY = 'glasstrack_lyrics_translation_editor_language_v1';
+let lyricsTranslationDisplayLanguage = 'es';
+try { lyricsTranslationDisplayLanguage = localStorage.getItem(GLASSTRACK_LYRICS_TRANSLATION_LANGUAGE_KEY) || 'es'; } catch (_) {}
+
+function normalizeSongIdentityPart(value) {
+  return String(value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+}
+function sourceFileNameOf(song, fileLike = null) {
+  const candidate = song?.originalFileName || song?.sourceFileName || fileLike?.name || song?.fileBlob?.name || song?.fileName || song?.filename || '';
+  return String(candidate).split(/[\\/]/).pop();
+}
+function songFilenameIdentity(fileName) {
+  const base = String(fileName || '').split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
+  return normalizeSongIdentityPart(base);
+}
+function normalizeOriginalFileName(fileName) {
+  return String(fileName || '').split(/[\\/]/).pop().normalize('NFKC').trim().toLocaleLowerCase();
+}
+function sourceFileIdentityForName(fileName) {
+  const normalized = normalizeOriginalFileName(fileName);
+  return normalized ? `source-file-v1:${normalized}` : '';
+}
+// Huella ligera del audio: examina hasta tres fragmentos pequeños (inicio, centro y final),
+// sin cargar todo el archivo en memoria. Es un criterio secundario; la coincidencia de nombre
+// original sigue teniendo prioridad y las coincidencias ambiguas nunca se restauran a ciegas.
+async function computeSongAudioFingerprint(file) {
+  if (!file || typeof file.slice !== 'function' || !Number.isFinite(Number(file.size)) || Number(file.size) <= 0) return '';
+  const size = Number(file.size);
+  const chunkSize = Math.min(32768, size);
+  const starts = [...new Set([0, Math.max(0, Math.floor((size - chunkSize) / 2)), Math.max(0, size - chunkSize)])];
+  const chunks = await Promise.all(starts.map(async start => new Uint8Array(await file.slice(start, Math.min(size, start + chunkSize)).arrayBuffer())));
+  const header = new TextEncoder().encode(`glasstrack-audio-sample-v1|${size}|${starts.join(',')}|`);
+  const total = header.length + chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+  const bytes = new Uint8Array(total);
+  bytes.set(header, 0);
+  let offset = header.length;
+  chunks.forEach(chunk => { bytes.set(chunk, offset); offset += chunk.length; });
+  try {
+    if (globalThis.crypto?.subtle?.digest) {
+      const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
+      return `sample-sha256-v1:${size}:${Array.from(digest, value => value.toString(16).padStart(2, '0')).join('')}`;
+    }
+  } catch (_) {}
+  // Fallback determinista cuando SubtleCrypto no está disponible (p. ej. algunos file://).
+  let h1 = 0x811c9dc5, h2 = 0x9e3779b9;
+  for (let i = 0; i < bytes.length; i++) {
+    h1 = Math.imul(h1 ^ bytes[i], 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (bytes[i] + (i & 255)), 0x85ebca6b) >>> 0;
+  }
+  return `sample-fnv-v1:${size}:${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+}
+async function ensureSongAudioFingerprint(song) {
+  if (!song || song.audioFingerprint || !song.fileBlob) return song?.audioFingerprint || '';
+  try {
+    song.audioFingerprint = await computeSongAudioFingerprint(song.fileBlob);
+    return song.audioFingerprint;
+  } catch (error) {
+    console.warn('No se pudo calcular la huella ligera del audio; se usará la identidad por nombre original:', error);
+    return '';
+  }
+}
+function profileHadSongsKey(profileId) { return GLASSTRACK_PROFILE_HAD_SONGS_PREFIX + encodeURIComponent(String(profileId || 'guest')); }
+function profileEmptyConfirmedKey(profileId) { return GLASSTRACK_PROFILE_EMPTY_CONFIRMED_PREFIX + encodeURIComponent(String(profileId || 'guest')); }
+
+// B80: el aviso de protección no se abre por diferencias de recuento mientras haya
+// audio en la base. Solo aparece si una lectura nueva confirma que la tienda songs
+// permanece realmente vacía durante 30 segundos y antes existía una biblioteca.
+const GLASSTRACK_LIBRARY_EMPTY_WARNING_DELAY_MS = 30000;
+let libraryEmptyWarningTimerId = null;
+let libraryEmptyWarningProfileId = null;
+let libraryEmptyWarningSequence = 0;
+
+function cancelPendingLibraryEmptyWarning() {
+  if (libraryEmptyWarningTimerId !== null) {
+    clearTimeout(libraryEmptyWarningTimerId);
+    libraryEmptyWarningTimerId = null;
+  }
+  libraryEmptyWarningProfileId = null;
+  libraryEmptyWarningSequence++;
+}
+
+function readTotalStoredSongCount() {
+  return new Promise(resolve => {
+    if (!db || !db.objectStoreNames.contains('songs')) { resolve(null); return; }
+    try {
+      const tx = db.transaction(['songs'], 'readonly');
+      const req = tx.objectStore('songs').count();
+      req.onsuccess = () => resolve(Number.isFinite(Number(req.result)) ? Number(req.result) : null);
+      req.onerror = () => resolve(null);
+      tx.onerror = () => resolve(null);
+      tx.onabort = () => resolve(null);
+    } catch (_) { resolve(null); }
+  });
+}
+
+function scheduleLibraryEmptyWarningCheck(profileId) {
+  const targetProfile = String(profileId || GLASSTRACK_GUEST_ID);
+  if (libraryEmptyWarningTimerId !== null && libraryEmptyWarningProfileId === targetProfile) return;
+  cancelPendingLibraryEmptyWarning();
+  const sequence = libraryEmptyWarningSequence;
+  libraryEmptyWarningProfileId = targetProfile;
+  libraryEmptyWarningTimerId = setTimeout(async () => {
+    libraryEmptyWarningTimerId = null;
+    libraryEmptyWarningProfileId = null;
+    if (sequence !== libraryEmptyWarningSequence || targetProfile !== String(activeProfileId || GLASSTRACK_GUEST_ID)) return;
+
+    // Confirmar el estado directamente en IndexedDB, no desde el contador ni desde la UI.
+    const actualSongCount = await readTotalStoredSongCount();
+    if (sequence !== libraryEmptyWarningSequence || targetProfile !== String(activeProfileId || GLASSTRACK_GUEST_ID)) return;
+    if (actualSongCount === null) {
+      console.warn('B82: no se pudo verificar la biblioteca vacía; se omite el aviso para evitar un falso positivo.');
+      return;
+    }
+    if (actualSongCount > 0 || (Array.isArray(songList) && songList.some(song => String(song.accountId || GLASSTRACK_GUEST_ID) === targetProfile))) {
+      librarySuspectedMissingAudio = false;
+      clearResolvedLibrarySafetyWarning();
+      return;
+    }
+
+    let expectedCount = 0;
+    let hasPriorLibraryEvidence = false;
+    let profileEmptyConfirmed = false;
+    let legacyEmptyConfirmed = false;
+    try {
+      const storedCount = localStorage.getItem(libraryCountStorageKey(targetProfile));
+      expectedCount = storedCount === null ? 0 : Math.max(0, Number(storedCount) || 0);
+      profileEmptyConfirmed = localStorage.getItem(profileEmptyConfirmedKey(targetProfile)) === 'true';
+      legacyEmptyConfirmed = localStorage.getItem('glasstrack_library_empty_confirmed_v1') === 'true';
+      const profileHadSongs = localStorage.getItem(profileHadSongsKey(targetProfile)) === 'true';
+      const legacyGuestHistory = targetProfile === GLASSTRACK_GUEST_ID && localStorage.getItem('glasstrack_library_had_songs_v1') === 'true';
+      hasPriorLibraryEvidence = expectedCount > 0 || profileHadSongs || legacyGuestHistory;
+    } catch (_) {}
+
+    // Una biblioteca vaciada deliberadamente desde los controles de borrar no debe alertar.
+    if (profileEmptyConfirmed || (targetProfile === GLASSTRACK_GUEST_ID && legacyEmptyConfirmed)) {
+      clearResolvedLibrarySafetyWarning();
+      return;
+    }
+
+    let activeDataPointCount = 0;
+    try {
+      const profiles = await readAllSongProfilesFromDatabase();
+      if (sequence !== libraryEmptyWarningSequence || targetProfile !== String(activeProfileId || GLASSTRACK_GUEST_ID)) return;
+      activeDataPointCount = profiles.filter(profile =>
+        String(profile.accountId || GLASSTRACK_GUEST_ID) === targetProfile && !profile.archived
+      ).length;
+    } catch (_) {}
+    hasPriorLibraryEvidence = hasPriorLibraryEvidence || activeDataPointCount > 0;
+    if (!hasPriorLibraryEvidence) {
+      librarySuspectedMissingAudio = false;
+      clearResolvedLibrarySafetyWarning();
+      return;
+    }
+
+    const expectedLabel = Math.max(expectedCount, activeDataPointCount);
+    const details = activeDataPointCount
+      ? ` También existen ${activeDataPointCount} punto(s) de datos de canciones, pero no hay archivos de audio en la biblioteca.`
+      : '';
+    setLibrarySafetyBanner(`Protección de biblioteca: después de esperar 30 segundos, Glasstrack confirmó que no hay ninguna canción de audio guardada.${expectedLabel ? ` El último recuento conocido era de ${expectedLabel} canción(es).` : ''}${details} No se ha borrado nada desde esta comprobación. No restablezcas los datos; vuelve a comprobar o restaura un ZIP/JAR que contenga los audios.`);
+  }, GLASSTRACK_LIBRARY_EMPTY_WARNING_DELAY_MS);
+}
+function ensureSongIdentityFields(song, fileLike = null) {
+  if (!song || typeof song !== 'object') return false;
+  let changed = false;
+  const actualName = sourceFileNameOf(song, fileLike) || `${String(song.title || 'cancion')}.audio`;
+  if (!song.originalFileName) { song.originalFileName = actualName; changed = true; }
+  if (!song.sourceFileName) { song.sourceFileName = song.originalFileName || actualName; changed = true; }
+  const fileKey = song.filenameIdentityKey || songFilenameIdentity(song.originalFileName || actualName);
+  if (!song.filenameIdentityKey) { song.filenameIdentityKey = fileKey; changed = true; }
+  const exactFileIdentity = song.sourceFileIdentityKey || sourceFileIdentityForName(song.originalFileName || actualName);
+  if (!song.sourceFileIdentityKey && exactFileIdentity) { song.sourceFileIdentityKey = exactFileIdentity; changed = true; }
+  // La identidad original no se debe recalcular a partir de metadata/title/artist, ya que
+  // esos campos son editables y representan lo que el usuario ve en la interfaz.
+  const filenameTitle = String(song.originalFileName || actualName || '').split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
+  const sourceTitle = String(song.sourceTitle || song.originalTitle || filenameTitle || song.title || fileKey || '');
+  const sourceArtist = String(song.sourceArtist || song.originalArtist || song.importedArtist || '');
+  if (!song.sourceTitle) { song.sourceTitle = sourceTitle; changed = true; }
+  if (!song.sourceArtist) { song.sourceArtist = sourceArtist; changed = true; }
+  if (!song.originalTitle) { song.originalTitle = sourceTitle; changed = true; }
+  if (!song.originalArtist) { song.originalArtist = sourceArtist; changed = true; }
+  const identityKey = `file:${fileKey}|title:${normalizeSongIdentityPart(sourceTitle)}|artist:${normalizeSongIdentityPart(sourceArtist)}`;
+  if (!song.identityKey) { song.identityKey = identityKey; changed = true; }
+  if (!song.accountId && typeof activeProfileId !== 'undefined') { song.accountId = activeProfileId || GLASSTRACK_GUEST_ID; changed = true; }
+  return changed;
+}
+function songProfileKey(song, profileId = null) {
+  ensureSongIdentityFields(song);
+  const owner = profileId || song?.accountId || (typeof activeProfileId !== 'undefined' ? activeProfileId : 'guest') || 'guest';
+  return `${String(owner)}::${String(song?.identityKey || 'file:' + songFilenameIdentity(song?.originalFileName))}`;
+}
+function songVaultStorageKey(profileKey) {
+  return GLASSTRACK_SONG_VAULT_PREFIX + encodeURIComponent(String(profileKey || ''));
+}
+function isLargeDataImage(value, maxChars = 90000) {
+  return typeof value === 'string' && /^data:image\//i.test(value) && value.length > maxChars;
+}
+function makeVaultSafeProfile(record, compact = false) {
+  const safe = { ...record };
+  safe.songData = { ...(record.songData || {}) };
+  // Se intenta guardar la ficha completa primero, incluyendo la portada personalizada.
+  // Solo el reintento compacto puede retirar portadas incrustadas; el llamador impide
+  // eliminar audio cuando esa reducción supondría perder una imagen que debe conservarse.
+  const coverLimit = compact ? 0 : Number.POSITIVE_INFINITY;
+  if (isLargeDataImage(safe.savedCover, coverLimit)) safe.savedCover = null;
+  if (isLargeDataImage(safe.customCover, coverLimit)) safe.customCover = null;
+  for (const key of ['cover', 'originalCover', 'url', 'fileBlob', 'directUrl']) delete safe.songData[key];
+  if (compact) safe.coverStoredSeparately = !!(record.savedCover || record.customCover);
+  return safe;
+}
+function persistSongProfileVaultRecord(record) {
+  if (!record || !record.profileKey) return false;
+  const key = songVaultStorageKey(record.profileKey);
+  try {
+    localStorage.setItem(key, JSON.stringify(makeVaultSafeProfile(record, false)));
+    return true;
+  } catch (firstError) {
+    // Si el intento íntegro no cupo y la ficha contiene una portada incrustada,
+    // no la reemplazamos por un perfil sin imagen. Así no se declara completa una
+    // copia secundaria que perdió una portada personalizada. El llamador podrá
+    // impedir una eliminación que dependía de conservar todos los datos.
+    const hasInlineCover = [record.savedCover, record.customCover].some(value => isLargeDataImage(value, 0));
+    if (hasInlineCover) {
+      console.warn('La bóveda secundaria no pudo conservar la portada completa; se intentará proteger las letras y metadatos en una ficha compacta:', firstError);
+      try {
+        // No dejamos que una portada demasiado grande impida guardar el trabajo textual.
+        // La ficha compacta no se considera respaldo completo y la eliminación con conservación
+        // de datos seguirá bloqueada si el llamador requiere preservar también la portada.
+        localStorage.setItem(key, JSON.stringify(makeVaultSafeProfile(record, true)));
+        try {
+          if (sessionStorage.getItem(GLASSTRACK_SONG_VAULT_WARNED_KEY) !== '1') {
+            sessionStorage.setItem(GLASSTRACK_SONG_VAULT_WARNED_KEY, '1');
+            if (typeof showToast === 'function') showToast('Se guardaron letras y metadatos en una ficha compacta, pero no la portada completa. Crea un ZIP/JAR externo antes de quitar el audio.', 'warning', 8500);
+          }
+        } catch (_) {}
+        return false;
+      } catch (compactError) {
+        console.warn('No se pudo guardar ni siquiera la ficha compacta:', compactError || firstError);
+        return false;
+      }
+    }
+    try {
+      localStorage.setItem(key, JSON.stringify(makeVaultSafeProfile(record, true)));
+      return true;
+    } catch (secondError) {
+      console.warn('No se pudo guardar la ficha secundaria de esta canción en localStorage:', secondError || firstError);
+      try {
+        if (sessionStorage.getItem(GLASSTRACK_SONG_VAULT_WARNED_KEY) !== '1') {
+          sessionStorage.setItem(GLASSTRACK_SONG_VAULT_WARNED_KEY, '1');
+          if (typeof showToast === 'function') showToast('La bóveda secundaria alcanzó el límite de almacenamiento. Exporta un ZIP completo a una carpeta externa para proteger todas las portadas, letras y canciones.', 'warning', 8000);
+        }
+      } catch (_) {}
+      return false;
+    }
+  }
+}
+function deleteSongProfileVault(songOrProfileKey) {
+  const profileKey = typeof songOrProfileKey === 'string' ? songOrProfileKey : songProfileKey(songOrProfileKey);
+  if (!profileKey) return false;
+  try { localStorage.removeItem(songVaultStorageKey(profileKey)); return true; }
+  catch (error) { console.warn('No se pudo retirar la ficha de la bóveda secundaria:', error); return false; }
+}
+function readSongProfilesFromVault() {
+  const profiles = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(GLASSTRACK_SONG_VAULT_PREFIX)) continue;
+      try {
+        const value = JSON.parse(localStorage.getItem(key) || 'null');
+        if (value && value.profileKey && value.songData && typeof value.songData === 'object') profiles.push(value);
+      } catch (error) { console.warn('Se omitió una ficha secundaria dañada:', key, error); }
+    }
+  } catch (error) { console.warn('No se pudo leer la bóveda secundaria:', error); }
+  return profiles;
+}
+function buildSongProfileRecord(song, options = {}) {
+  if (!song) return null;
+  ensureSongIdentityFields(song);
+  const snapshot = { ...song };
+  delete snapshot.id;
+  delete snapshot.fileBlob;
+  delete snapshot.url;
+  delete snapshot.directUrl;
+  delete snapshot.accountId;
+  delete snapshot.cover;
+  delete snapshot.originalCover;
+  const coverOverridden = song.cover != null && (!song.coverSourceKnown || song.originalCover == null || song.cover !== song.originalCover);
+  return {
+    profileKey: songProfileKey(song, options.profileId),
+    identityKey: song.identityKey,
+    filenameIdentityKey: song.filenameIdentityKey || songFilenameIdentity(song.originalFileName),
+    sourceFileIdentityKey: song.sourceFileIdentityKey || sourceFileIdentityForName(song.originalFileName || song.sourceFileName),
+    audioFingerprint: song.audioFingerprint || null,
+    originalFileName: song.originalFileName || song.sourceFileName || '',
+    sourceTitle: song.sourceTitle || song.originalTitle || '',
+    sourceArtist: song.sourceArtist || song.originalArtist || '',
+    accountId: options.profileId || song.accountId || activeProfileId || GLASSTRACK_GUEST_ID,
+    lastSongId: options.lastSongId !== undefined ? options.lastSongId : (song.id ?? null),
+    archived: options.archived === true,
+    archivedAt: options.archived === true ? new Date().toISOString() : (options.archivedAt || null),
+    savedAt: new Date().toISOString(),
+    songData: snapshot,
+    coverOverridden,
+    savedCover: String(song.originalCover || song.cover || ''),
+    customCover: coverOverridden ? String(song.cover || '') : null
+  };
+}
+function putSongProfileInStore(store, song, options = {}) {
+  if (!song) return;
+  const record = buildSongProfileRecord(song, options);
+  if (!record) return;
+  persistSongProfileVaultRecord(record);
+  if (store) store.put(record);
+}
+function mergeSongProfileLists(vaultProfiles, databaseProfiles) {
+  const byKey = new Map();
+  [...vaultProfiles, ...databaseProfiles].forEach(profile => {
+    if (!profile || !profile.profileKey) return;
+    const previous = byKey.get(profile.profileKey);
+    const prevTime = Date.parse(previous?.savedAt || '') || 0;
+    const nextTime = Date.parse(profile.savedAt || '') || 0;
+    // Ante empate preferimos la bóveda local, que se actualiza fuera de la transacción IDB.
+    if (!previous || nextTime > prevTime) byKey.set(profile.profileKey, profile);
+  });
+  return [...byKey.values()];
+}
+function readAllSongProfilesFromDatabase() {
+  const vaultProfiles = readSongProfilesFromVault();
+  return new Promise(resolve => {
+    if (!db || !db.objectStoreNames.contains(SONG_PROFILES_STORE)) { resolve(vaultProfiles); return; }
+    try {
+      const tx = db.transaction([SONG_PROFILES_STORE], 'readonly');
+      const req = tx.objectStore(SONG_PROFILES_STORE).getAll();
+      req.onsuccess = () => {
+        const dbProfiles = Array.isArray(req.result) ? req.result : [];
+        // Migra al almacén secundario las fichas creadas antes de B77.
+        dbProfiles.forEach(profile => {
+          const vaultCopy = vaultProfiles.find(item => item.profileKey === profile.profileKey);
+          const vaultTime = Date.parse(vaultCopy?.savedAt || '') || 0;
+          const dbTime = Date.parse(profile.savedAt || '') || 0;
+          if (!vaultCopy || dbTime > vaultTime) persistSongProfileVaultRecord(profile);
+        });
+        resolve(mergeSongProfileLists(readSongProfilesFromVault(), dbProfiles));
+      };
+      req.onerror = () => { console.warn('No se pudieron leer perfiles de IndexedDB; se usarán las fichas secundarias.', req.error); resolve(vaultProfiles); };
+      tx.onerror = () => resolve(vaultProfiles);
+      tx.onabort = () => resolve(vaultProfiles);
+    } catch (error) { console.warn('Falló la lectura de perfiles de IndexedDB; se usará la bóveda secundaria.', error); resolve(vaultProfiles); }
+  });
+}
+function saveSongProfile(song, options = {}) {
+  return new Promise(resolve => {
+    if (!song) { resolve(false); return; }
+    const record = buildSongProfileRecord(song, options);
+    const vaultSaved = persistSongProfileVaultRecord(record);
+    if (!db || !db.objectStoreNames.contains(SONG_PROFILES_STORE)) { resolve(vaultSaved); return; }
+    try {
+      const tx = db.transaction([SONG_PROFILES_STORE], 'readwrite');
+      tx.objectStore(SONG_PROFILES_STORE).put(record);
+      tx.oncomplete = () => resolve(vaultSaved);
+      tx.onerror = () => { console.warn('El punto de datos se guardó en la bóveda secundaria, pero falló IndexedDB:', tx.error); resolve(vaultSaved); };
+      tx.onabort = () => { console.warn('Se canceló IndexedDB; se conserva la ficha si la bóveda secundaria la pudo guardar.', tx.error); resolve(vaultSaved); };
+    } catch (error) { console.warn('No se pudo iniciar la copia en IndexedDB:', error); resolve(vaultSaved); }
+  });
+}
+function deleteSongProfile(song) {
+  const vaultRemoved = deleteSongProfileVault(song);
+  return new Promise(resolve => {
+    if (!db || !db.objectStoreNames.contains(SONG_PROFILES_STORE)) { resolve(vaultRemoved); return; }
+    try {
+      const tx = db.transaction([SONG_PROFILES_STORE], 'readwrite');
+      tx.objectStore(SONG_PROFILES_STORE).delete(songProfileKey(song));
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(vaultRemoved);
+      tx.onabort = () => resolve(vaultRemoved);
+    } catch (_) { resolve(vaultRemoved); }
+  });
+}
+async function findSavedSongProfile(song) {
+  // No depender de MusicPlayerDB para consultar la bóveda: esta función también debe
+  // poder recuperar letra/metadata cuando la base principal no se pudo abrir.
+  if (!song) return null;
+  ensureSongIdentityFields(song);
+  const all = await readAllSongProfilesFromDatabase();
+  const owner = String(song.accountId || activeProfileId || GLASSTRACK_GUEST_ID);
+  const profiles = all.filter(p => String(p.accountId || GLASSTRACK_GUEST_ID) === owner);
+  const exactSourceFilename = normalizeOriginalFileName(song.originalFileName || song.sourceFileName || '');
+  const filenameKey = song.filenameIdentityKey || songFilenameIdentity(song.originalFileName);
+  const titleKey = normalizeSongIdentityPart(song.sourceTitle || song.originalTitle || song.title);
+  const artistKey = normalizeSongIdentityPart(song.sourceArtist || song.originalArtist || song.artist);
+  const fingerprint = song.audioFingerprint || '';
+  const taggedUnique = candidates => {
+    if (!candidates.length) return null;
+    if (candidates.length === 1) return candidates[0];
+    const tagged = candidates.filter(profile => {
+      const profileTitle = normalizeSongIdentityPart(profile.sourceTitle || profile.songData?.sourceTitle || profile.songData?.originalTitle);
+      const profileArtist = normalizeSongIdentityPart(profile.sourceArtist || profile.songData?.sourceArtist || profile.songData?.originalArtist);
+      return (!profileTitle || !titleKey || profileTitle === titleKey) && (!profileArtist || !artistKey || profileArtist === artistKey);
+    });
+    return tagged.length === 1 ? tagged[0] : null;
+  };
+
+  // 1) Coincidencia de nombre de archivo ORIGINAL completo. Va antes de identityKey porque
+  // identityKey puede ser legado y estar basado en el título editable o en el nombre sin extensión.
+  if (exactSourceFilename) {
+    const exactFilenameProfiles = profiles.filter(profile => normalizeOriginalFileName(profile.originalFileName || profile.songData?.originalFileName || '') === exactSourceFilename);
+    const byFilename = taggedUnique(exactFilenameProfiles);
+    if (byFilename) return byFilename;
+    if (exactFilenameProfiles.length > 1) {
+      const byFingerprint = fingerprint ? taggedUnique(exactFilenameProfiles.filter(profile => (profile.audioFingerprint || profile.songData?.audioFingerprint || '') === fingerprint)) : null;
+      return byFingerprint || null; // archivo repetido/ambiguous: nunca asignar datos de otra canción
+    }
+  }
+
+  // 2) Huella ligera del contenido, útil si se volvió a importar el mismo audio con otro nombre.
+  if (fingerprint) {
+    const fingerprintMatches = profiles.filter(profile => (profile.audioFingerprint || profile.songData?.audioFingerprint || '') === fingerprint);
+    const byFingerprint = taggedUnique(fingerprintMatches);
+    if (byFingerprint) return byFingerprint;
+    if (fingerprintMatches.length > 1) return null;
+  }
+
+  // 3) Compatibilidad con perfiles antiguos que todavía no contienen la identidad del archivo.
+  const exactKeyMatches = profiles.filter(profile => profile.identityKey === song.identityKey);
+  const byKey = taggedUnique(exactKeyMatches);
+  if (byKey) return byKey;
+  if (exactKeyMatches.length > 1) return null;
+
+  const sameFilename = profiles.filter(profile => (profile.filenameIdentityKey || profile.songData?.filenameIdentityKey) === filenameKey && filenameKey);
+  const byLegacyFilename = taggedUnique(sameFilename);
+  if (byLegacyFilename) return byLegacyFilename;
+  if (sameFilename.length > 1) return null;
+
+  const byTags = profiles.filter(profile => {
+    const profileTitle = normalizeSongIdentityPart(profile.sourceTitle || profile.songData?.sourceTitle || profile.songData?.originalTitle);
+    const profileArtist = normalizeSongIdentityPart(profile.sourceArtist || profile.songData?.sourceArtist || profile.songData?.originalArtist);
+    return titleKey && profileTitle === titleKey && (!artistKey || !profileArtist || profileArtist === artistKey);
+  });
+  return byTags.length === 1 ? byTags[0] : null;
+}
+async function applySavedSongProfile(song) {
+  const profile = await findSavedSongProfile(song);
+  if (!profile || !profile.songData || typeof profile.songData !== 'object') return null;
+  const audioFile = song.fileBlob;
+  const incomingAccountId = song.accountId || activeProfileId || GLASSTRACK_GUEST_ID;
+  const currentFileName = song.originalFileName;
+  const currentSourceName = song.sourceFileName;
+  const currentFileKey = song.filenameIdentityKey;
+  const currentSourceFileIdentityKey = song.sourceFileIdentityKey;
+  const currentIdentity = song.identityKey;
+  const currentFingerprint = song.audioFingerprint || '';
+  const incomingTitle = song.sourceTitle;
+  const incomingArtist = song.sourceArtist;
+  const incomingCover = song.cover;
+  const incomingOriginalCover = song.originalCover || incomingCover;
+  const incomingMetadata = song.metadata && typeof song.metadata === 'object' ? { ...song.metadata } : {};
+  const incomingHasEmbeddedCover = song.embeddedCoverFound === true;
+  const isPlaceholderCover = value => !value || /photo-1470225620780-dba8ba36b745|placeholder|default-cover/i.test(String(value));
+  Object.assign(song, profile.songData);
+  delete song.id;
+  song.fileBlob = audioFile;
+  song.url = '';
+  // La recuperación nunca mueve datos a una cuenta que cambió mientras se leía el archivo.
+  song.accountId = incomingAccountId;
+  song.originalFileName = profile.originalFileName || currentFileName || currentSourceName;
+  song.sourceFileName = profile.originalFileName || currentSourceName || currentFileName;
+  song.filenameIdentityKey = profile.filenameIdentityKey || currentFileKey || songFilenameIdentity(song.originalFileName);
+  song.sourceFileIdentityKey = profile.sourceFileIdentityKey || currentSourceFileIdentityKey || sourceFileIdentityForName(song.originalFileName);
+  song.audioFingerprint = profile.audioFingerprint || currentFingerprint || '';
+  song.identityKey = profile.identityKey || currentIdentity;
+  song.sourceTitle = profile.sourceTitle || incomingTitle || song.sourceTitle;
+  song.sourceArtist = profile.sourceArtist || incomingArtist || song.sourceArtist;
+  song.originalTitle = profile.sourceTitle || song.originalTitle || incomingTitle;
+  song.originalArtist = profile.sourceArtist || song.originalArtist || incomingArtist;
+
+  // Los perfiles guardan personalizaciones del usuario, pero no deben sustituir una portada
+  // incrustada real por la portada genérica que se usó al crear un registro antiguo.
+  const profileCover = profile.savedCover || profile.songData?.savedCover || profile.songData?.originalCover || '';
+  const existingCover = profile.coverOverridden && profile.customCover ? profile.customCover : profileCover;
+  const savedBaseCover = incomingHasEmbeddedCover && !isPlaceholderCover(incomingOriginalCover)
+    ? incomingOriginalCover
+    : (!isPlaceholderCover(profileCover) ? profileCover : (incomingOriginalCover || incomingCover || profileCover));
+  const metadataFromProfile = profile.songData?.metadata && typeof profile.songData.metadata === 'object' ? profile.songData.metadata : (song.metadata && typeof song.metadata === 'object' ? song.metadata : {});
+  const mergedMetadata = { ...incomingMetadata };
+  Object.entries(metadataFromProfile).forEach(([key, value]) => {
+    const cleanValue = value === null || value === undefined ? '' : String(value).trim();
+    if (cleanValue) mergedMetadata[key] = value;
+  });
+  Object.entries(incomingMetadata).forEach(([key, value]) => {
+    const currentValue = mergedMetadata[key];
+    if ((currentValue === null || currentValue === undefined || String(currentValue).trim() === '') && value) mergedMetadata[key] = value;
+  });
+  song.metadata = mergedMetadata;
+  song.embeddedCoverFound = incomingHasEmbeddedCover || (song.embeddedCoverFound === true && !isPlaceholderCover(song.originalCover));
+  song.originalCover = savedBaseCover;
+  song.coverSourceKnown = !!(song.embeddedCoverFound || existingCover || savedBaseCover);
+  song.cover = profile.coverOverridden && profile.customCover
+    ? profile.customCover
+    : (song.embeddedCoverFound && !isPlaceholderCover(incomingCover) ? incomingCover : (existingCover && !isPlaceholderCover(existingCover) ? existingCover : (savedBaseCover || incomingCover)));
+  return profile;
+}
+function remapArchivedSongInPlaylists(profile, newSong) {
+  if (!profile || profile.lastSongId === null || profile.lastSongId === undefined || !newSong) return false;
+  let changed = false;
+  Object.keys(playlists || {}).forEach(name => {
+    const list = Array.isArray(playlists[name]) ? playlists[name] : [];
+    playlists[name] = list.map(entry => {
+      if (!entry || String(entry.id) !== String(profile.lastSongId)) return entry;
+      changed = true;
+      return { ...entry, id: newSong.id, title: newSong.title, artist: newSong.artist, cover: newSong.cover, identityKey: newSong.identityKey, originalFileName: newSong.originalFileName, isHidden: !!newSong.isHidden };
+    });
+  });
+  if (changed) savePlaylistsToStorage();
+  return changed;
+}
 
 function libraryCountStorageKey(profileId) {
   return GLASSTRACK_LIBRARY_COUNT_PREFIX + encodeURIComponent(String(profileId || 'guest'));
 }
-function saveLibraryCountHint(profileId, count) {
+function saveLibraryCountHint(profileId, count, options = {}) {
   try {
     const safeCount = Math.max(0, Number(count) || 0);
-    localStorage.setItem(libraryCountStorageKey(profileId), String(safeCount));
-    if (safeCount > 0) localStorage.setItem('glasstrack_library_had_songs_v1', 'true');
-  } catch (_) {}
+    const key = libraryCountStorageKey(profileId);
+    const priorRaw = localStorage.getItem(key);
+    const priorCount = priorRaw === null ? null : Math.max(0, Number(priorRaw) || 0);
+    // Evita que una lista incompleta tras una lectura/recarga anómala sobrescriba
+    // la última cifra fiable. Solo borrado explícito o restauración confirmada puede bajar el contador.
+    if (priorCount !== null && safeCount < priorCount && options.allowDecrease !== true) return false;
+    localStorage.setItem(key, String(safeCount));
+    if (safeCount > 0) {
+      localStorage.setItem('glasstrack_library_had_songs_v1', 'true');
+      localStorage.setItem(profileHadSongsKey(profileId), 'true');
+      localStorage.removeItem(profileEmptyConfirmedKey(profileId));
+      localStorage.removeItem('glasstrack_library_empty_confirmed_v1');
+    }
+    return true;
+  } catch (_) { return false; }
 }
-function refreshLibraryCountHint(profileId = activeProfileId) {
+function refreshLibraryCountHint(profileId = activeProfileId, options = {}) {
   return new Promise(resolve => {
     if (!db || !db.objectStoreNames.contains('songs')) { resolve(null); return; }
     let tx;
     let count = 0;
+    let totalCount = 0;
     try {
       tx = db.transaction(['songs'], 'readonly');
       const request = tx.objectStore('songs').openCursor();
       request.onsuccess = () => {
         const cursor = request.result;
         if (!cursor) {
-          saveLibraryCountHint(profileId, count);
+          try {
+            const key = libraryCountStorageKey(profileId);
+            const priorRaw = localStorage.getItem(key);
+            const priorCount = priorRaw === null ? null : Math.max(0, Number(priorRaw) || 0);
+            const profileHadSongs = localStorage.getItem(profileHadSongsKey(profileId)) === 'true';
+            const globalHistoryFlag = localStorage.getItem('glasstrack_library_had_songs_v1') === 'true';
+            const profileEmptyConfirmed = localStorage.getItem(profileEmptyConfirmedKey(profileId)) === 'true';
+            const legacyGuestHistoryFallback = String(profileId) === GLASSTRACK_GUEST_ID && priorRaw === null && globalHistoryFlag && localStorage.getItem('glasstrack_library_empty_confirmed_v1') !== 'true';
+            // La historia de otro perfil no debe disparar una falsa alerta para uno vacío.
+            const suspiciousProfileEmpty = count === 0 && !profileEmptyConfirmed && (priorCount > 0 || profileHadSongs || legacyGuestHistoryFallback);
+            if (!suspiciousProfileEmpty) saveLibraryCountHint(profileId, count, options);
+          } catch (_) {}
           resolve(count);
           return;
         }
+        totalCount++;
         const song = cursor.value;
         if ((song.accountId || GLASSTRACK_GUEST_ID) === profileId) count++;
         cursor.continue();
@@ -43,7 +679,6 @@ function refreshLibraryCountHint(profileId = activeProfileId) {
     } catch (_) { resolve(null); }
   });
 }
-
 function retryPersistentStorageAfterUserAction() {
   if (libraryPersistenceRetryAttempted) return;
   libraryPersistenceRetryAttempted = true;
@@ -97,6 +732,8 @@ let lyricsUserScrollUntil = 0;
 let lyricsProgrammaticScrollUntil = 0;
 let lastLyricsLineIndex = -1;
 let lastCinemaLyricsLineIndex = -1;
+// Índice visual separado: permite actualizar solo las líneas que cambian en cada timeupdate.
+let lastCinemaRenderedLineIndex = -1;
 function autoScrollLyricsLine(el) {
   if (!el || Date.now() < lyricsUserScrollUntil) return;
   lyricsProgrammaticScrollUntil = Date.now() + 700;
@@ -137,24 +774,64 @@ dbRequest.onupgradeneeded = (e) => {
   if (!db.objectStoreNames.contains("charts")) {
     db.createObjectStore("charts", { keyPath: "songId" });
   }
+  // Versión 6: perfiles persistentes por canción. Guarda personalizaciones separadas
+  // del registro de audio para poder recuperarlas cuando se retire/reimporte el archivo.
+  if (!db.objectStoreNames.contains("songProfiles")) {
+    db.createObjectStore("songProfiles", { keyPath: "profileKey" });
+  }
 };
 
 dbRequest.onsuccess = (e) => {
-  db = e.target.result;
+  attachMusicPlayerDBConnection(e.target.result);
   // Mantener la base existente: no se borra ni se recrea la biblioteca entre versiones.
-  db.onversionchange = () => {
-    try { db.close(); } catch (_) {}
-    showToast('Glasstrack detectó otra versión de la base de datos. Recarga la aplicación para continuar.', 'warning', 5000);
-  };
   requestPersistentStorage().then(granted => {
-    if (!granted) console.info('El navegador no confirmó almacenamiento persistente; conserva una copia de seguridad de la biblioteca.');
+    if (!granted) {
+      console.info('El navegador no confirmó almacenamiento persistente; conserva una copia de seguridad de la biblioteca.');
+      try {
+        const hadLibrary = localStorage.getItem('glasstrack_library_had_songs_v1') === 'true';
+        const alreadyWarned = localStorage.getItem('glasstrack_storage_persistence_notice_v1') === '1';
+        if (hadLibrary && !alreadyWarned) {
+          localStorage.setItem('glasstrack_storage_persistence_notice_v1', '1');
+          showToast('Protección de almacenamiento: el navegador no confirmó la retención permanente de datos. Exporta una copia ZIP/JAR en Gestión de datos y conserva el mismo archivo y perfil de Glasstrack.', 'warning', 9000);
+        }
+      } catch (_) {}
+    }
   }).catch(() => {});
-  loadStoredSongs();
+  Promise.resolve(loadStoredSongs()).finally(() => {
+    try {
+      const savedWarning = localStorage.getItem(GLASSTRACK_LIBRARY_SAFETY_WARNING_KEY);
+      if (savedWarning) {
+        const storedType = localStorage.getItem(GLASSTRACK_LIBRARY_SAFETY_WARNING_TYPE_KEY) || classifyLibrarySafetyWarning(savedWarning);
+        localStorage.setItem(GLASSTRACK_LIBRARY_SAFETY_WARNING_TYPE_KEY, storedType);
+        // Las advertencias de fondos/otros temas se conservan. Las de biblioteca no se
+        // reproducen al arrancar: B80 espera 30 segundos y verifica de nuevo si no hay audio.
+        if (storedType !== 'library' || librarySuspectedMissingAudio) setLibrarySafetyBanner(savedWarning);
+        else hideLibrarySafetyBanner();
+      }
+    } catch (_) {}
+    initializeAutoBackup().catch(error => {
+      console.warn('No se pudo inicializar el respaldo temporal:', error);
+      setAutoBackupStatus('No se pudo inicializar el respaldo temporal. Puedes seguir usando la copia manual ZIP/JAR.', 'warning');
+    });
+  });
   loadStoredBackground();
 };
 
 dbRequest.onerror = (e) => {
-  console.error('Error al abrir IndexedDB:', e);
+  const openError = e?.target?.error || dbRequest.error;
+  console.error('Error al abrir IndexedDB:', openError || e);
+  // Si existe una versión más nueva creada por otra pestaña, reabrir sin versión explícita.
+  if (openError && openError.name === 'VersionError') {
+    reconnectMusicPlayerDatabase().then(() => {
+      if (typeof loadStoredSongs === 'function') return loadStoredSongs();
+    }).then(() => {
+      if (typeof loadStoredBackground === 'function') loadStoredBackground();
+    }).catch(error => {
+      console.warn('B87: no se pudo abrir la versión existente de IndexedDB:', error);
+      showToast('No se pudo abrir la biblioteca local. No se ha borrado nada; cierra otras pestañas y vuelve a intentarlo.', 'error', 7000);
+    });
+    return;
+  }
   showToast('No se pudo abrir la biblioteca local. No borres los datos del navegador; revisa permisos y espacio de almacenamiento.', 'error', 6000);
 };
 dbRequest.onblocked = () => {
@@ -165,6 +842,7 @@ dbRequest.onblocked = () => {
 // SISTEMA DE CUENTAS V2 — PERFILES LOCALES
 // ==========================================
 const GLASSTRACK_ACCOUNTS_KEY = 'glasstrackAccountsV2';
+const GLASSTRACK_ACCOUNTS_CORRUPT_BACKUP_KEY = 'glasstrack_accounts_corrupt_backup_v1';
 const GLASSTRACK_ACTIVE_PROFILE_KEY = 'glasstrackActiveProfileId';
 const GLASSTRACK_SESSION_KEY = 'glasstrackSessionActive';
 const GLASSTRACK_GUEST_ID = 'guest';
@@ -189,11 +867,65 @@ function writeProfileValue(key, value, profileId = activeProfileId) {
   else localStorage.setItem(profileStorageKey(key, profileId), String(value));
 }
 
-function parseStoredAccounts() {
+function isValidStoredAccountRecord(account) {
+  return !!account && typeof account === 'object' && !Array.isArray(account)
+    && account.id !== undefined && account.id !== null && String(account.id).trim() !== '';
+}
+
+// No descartar silenciosamente el índice de cuentas si el JSON se dañó.
+// Se conserva el texto original en una clave aparte antes de permitir cualquier reparación.
+function preserveCorruptAccountIndex(raw, reason = 'índice de cuentas inválido') {
+  if (raw === null || raw === undefined) return false;
   try {
-    const parsed = JSON.parse(localStorage.getItem(GLASSTRACK_ACCOUNTS_KEY) || '[]');
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (_) { return []; }
+    const rawText = String(raw);
+    let snapshots = [];
+    const existingText = localStorage.getItem(GLASSTRACK_ACCOUNTS_CORRUPT_BACKUP_KEY);
+    if (existingText) {
+      try {
+        const existing = JSON.parse(existingText);
+        if (Array.isArray(existing.snapshots)) snapshots = existing.snapshots.filter(item => item && typeof item.raw === 'string');
+        else if (typeof existing.raw === 'string') snapshots = [existing];
+      } catch (_) {}
+    }
+    if (snapshots.some(item => item.raw === rawText)) return true;
+    snapshots.push({ savedAt: new Date().toISOString(), reason: String(reason), raw: rawText });
+    // Conservar hasta tres muestras recientes sin permitir que este mecanismo crezca sin límite.
+    localStorage.setItem(GLASSTRACK_ACCOUNTS_CORRUPT_BACKUP_KEY, JSON.stringify({ snapshots: snapshots.slice(-3) }));
+    return true;
+  } catch (error) {
+    console.warn('No se pudo conservar una copia del índice de cuentas dañado:', error);
+    return false;
+  }
+}
+
+function readStoredAccountsState() {
+  let raw;
+  try { raw = localStorage.getItem(GLASSTRACK_ACCOUNTS_KEY); }
+  catch (error) {
+    console.warn('No se pudo leer el índice de cuentas local:', error);
+    return { raw: null, accounts: [], valid: false, unavailable: true };
+  }
+  if (raw === null) return { raw: null, accounts: [], valid: true, missing: true };
+
+  let parsed;
+  try { parsed = JSON.parse(raw); }
+  catch (_) {
+    preserveCorruptAccountIndex(raw, 'JSON ilegible');
+    return { raw, accounts: [], valid: false };
+  }
+  if (!Array.isArray(parsed)) {
+    preserveCorruptAccountIndex(raw, 'el índice no contiene una lista de cuentas');
+    return { raw, accounts: [], valid: false };
+  }
+
+  const accounts = parsed.filter(isValidStoredAccountRecord);
+  const valid = accounts.length === parsed.length;
+  if (!valid) preserveCorruptAccountIndex(raw, 'la lista contiene registros de cuenta inválidos');
+  return { raw, accounts, valid };
+}
+
+function parseStoredAccounts() {
+  return readStoredAccountsState().accounts;
 }
 
 function makeLocalAccountId() {
@@ -239,11 +971,36 @@ function makeLocalAccountId() {
   });
 })();
 
+function recoverOrphanedSongsToGuest(storedSongs, knownAccountIds, queueSongMutation) {
+  const recoveredIds = new Set();
+  (Array.isArray(storedSongs) ? storedSongs : []).forEach(song => {
+    if (!song || typeof song !== 'object') return;
+    const owner = song.accountId === undefined || song.accountId === null ? '' : String(song.accountId);
+    if (!owner || owner === GLASSTRACK_GUEST_ID || knownAccountIds.has(owner)) return;
+    // Guardar el propietario anterior como dato diagnóstico antes de recuperar la vista.
+    if (!song.recoveredFromProfileId) song.recoveredFromProfileId = owner;
+    song.accountId = GLASSTRACK_GUEST_ID;
+    if (typeof queueSongMutation === 'function') queueSongMutation(song);
+    if (song.id !== undefined && song.id !== null) recoveredIds.add(String(song.id));
+  });
+  return recoveredIds;
+}
+
 function getAccountStore() { return parseStoredAccounts(); }
 function saveAccountStore(accounts) {
-  localStorage.setItem(GLASSTRACK_ACCOUNTS_KEY, JSON.stringify(accounts.slice(0, GLASSTRACK_MAX_ACCOUNTS)));
+  // Si el índice anterior está dañado, no sustituirlo hasta conservar una copia del texto original.
+  const previous = readStoredAccountsState();
+  if (!previous.valid && previous.raw !== null
+      && !preserveCorruptAccountIndex(previous.raw, 'índice dañado antes de guardar cambios')) {
+    throw new Error('No se pudo respaldar el índice de cuentas dañado. No se ha sobrescrito para proteger los datos existentes.');
+  }
+  const safeAccounts = (Array.isArray(accounts) ? accounts : []).filter(isValidStoredAccountRecord).slice(0, GLASSTRACK_MAX_ACCOUNTS);
+  localStorage.setItem(GLASSTRACK_ACCOUNTS_KEY, JSON.stringify(safeAccounts));
 }
-function findAccountById(id) { return getAccountStore().find(a => a.id === id) || null; }
+function findAccountById(id) {
+  const target = String(id ?? '');
+  return getAccountStore().find(account => String(account.id) === target) || null;
+}
 function getInitialProfileId() {
   const stored = localStorage.getItem(GLASSTRACK_ACTIVE_PROFILE_KEY);
   const session = localStorage.getItem(GLASSTRACK_SESSION_KEY) === '1';
@@ -364,6 +1121,41 @@ const fileInput = document.getElementById('file-input');
 const playlistEl = document.getElementById('playlist');
 const btnCreatePlaylist = document.getElementById('btn-create-playlist');
 const btnBackPlaylist = document.getElementById('btn-back-playlist');
+const librarySortSelect = document.getElementById('library-sort-select');
+const librarySortHint = document.getElementById('library-sort-hint');
+const btnLibrarySortToggle = document.getElementById('btn-library-sort-toggle');
+const librarySortPopover = document.getElementById('library-sort-popover');
+const btnOpenAssociatedFiles = document.getElementById('btn-open-associated-files');
+const modalTrackTools = document.getElementById('modal-track-tools');
+const btnCloseTrackTools = document.getElementById('btn-close-track-tools');
+const btnTrackToolLyrics = document.getElementById('btn-track-tool-lyrics');
+const btnTrackToolCover = document.getElementById('btn-track-tool-cover');
+const btnTrackToolAssociated = document.getElementById('btn-track-tool-associated');
+const btnTrackToolLyricsOptimize = document.getElementById('btn-track-tool-lyrics-optimize');
+const inputAuthenticateLyrics = document.getElementById('input-authenticate-lyrics');
+const modalLyricsOptimizationReview = document.getElementById('modal-lyrics-optimization-review');
+const lyricsOptimizationReviewList = document.getElementById('lyrics-optimization-review-list');
+const lyricsOptimizationReviewSummary = document.getElementById('lyrics-optimization-review-summary');
+const lyricsOptimizationReviewFeedback = document.getElementById('lyrics-optimization-review-feedback');
+const btnCloseLyricsOptimizationReview = document.getElementById('btn-close-lyrics-optimization-review');
+const btnCancelLyricsOptimizationReview = document.getElementById('btn-cancel-lyrics-optimization-review');
+const btnApplyLyricsOptimizationReview = document.getElementById('btn-apply-lyrics-optimization-review');
+const modalAssociatedFiles = document.getElementById('modal-associated-files');
+const btnCloseAssociatedFiles = document.getElementById('btn-close-associated-files');
+const associatedFilesSearch = document.getElementById('associated-files-search');
+const associatedFilesList = document.getElementById('associated-files-list');
+const associatedFilesCount = document.getElementById('associated-files-count');
+const modalAssociatedTextConfirm = document.getElementById('modal-associated-text-confirm');
+const btnCloseAssociatedTextConfirm = document.getElementById('btn-close-associated-text-confirm');
+const btnCancelAssociatedText = document.getElementById('btn-cancel-associated-text');
+const btnConfirmAssociatedLyrics = document.getElementById('btn-confirm-associated-lyrics');
+const associatedConfirmTitle = document.getElementById('associated-confirm-title');
+const associatedConfirmArtist = document.getElementById('associated-confirm-artist');
+const associatedTextPreview = document.getElementById('associated-text-preview');
+const btnUseSelectionTitle = document.getElementById('btn-use-selection-title');
+const btnUseSelectionArtist = document.getElementById('btn-use-selection-artist');
+let pendingAssociatedTextImport = null;
+let pendingLyricsOptimizationReview = null;
 
 const playlistViewHeader = document.getElementById('playlist-view-header');
 const playlistViewCover = document.getElementById('playlist-view-cover');
@@ -480,6 +1272,29 @@ const vehicleTitle = document.getElementById('vehicle-title');
 const vehicleArtist = document.getElementById('vehicle-artist');
 const vehicleBg = document.getElementById('vehicle-bg');
 const vehiclePlayIcon = document.getElementById('vehicle-play-icon');
+const vehicleNightToggle = document.getElementById('btn-vehicle-night-toggle');
+const vehicleContrastToggle = document.getElementById('btn-vehicle-contrast-toggle');
+const vehicleQueueToggle = document.getElementById('btn-vehicle-queue-toggle');
+const vehicleQueuePanel = document.getElementById('vehicle-queue-panel');
+const vehicleQueueClose = document.getElementById('btn-vehicle-queue-close');
+const vehicleQueueList = document.getElementById('vehicle-queue-list');
+const vehicleAutoPreviewToggle = document.getElementById('toggle-vehicle-auto-preview');
+const vehicleNextPreview = document.getElementById('vehicle-next-preview');
+const vehicleNextCover = document.getElementById('vehicle-next-cover');
+const vehicleNextTitle = document.getElementById('vehicle-next-title');
+const vehicleNextArtist = document.getElementById('vehicle-next-artist');
+const VEHICLE_NIGHT_KEY = 'glasstrack_vehicle_night_mode_v1';
+const VEHICLE_CONTRAST_KEY = 'glasstrack_vehicle_high_contrast_v1';
+const VEHICLE_AUTO_PREVIEW_KEY = 'glasstrack_vehicle_auto_queue_preview_v1';
+let vehicleNightModeEnabled = localStorage.getItem(VEHICLE_NIGHT_KEY) === 'true';
+let vehicleHighContrastEnabled = localStorage.getItem(VEHICLE_CONTRAST_KEY) === 'true';
+let vehicleAutoPreviewEnabled = localStorage.getItem(VEHICLE_AUTO_PREVIEW_KEY) !== 'false';
+let vehicleQueuePreviewTargetIndex = -1;
+let vehicleQueuePreviewSourceIndex = -1;
+let vehicleQueuePreviewLeadSeconds = 0;
+let vehicleQueuePlannedNextIndex = -1;
+let vehicleQueuePlanSourceIndex = -1;
+let vehicleQueuePlanSignature = '';
 
 const btnOpenKaraoke = document.getElementById('btn-open-karaoke');
 const btnOpenKaraokeMain = document.getElementById('btn-open-karaoke-main');
@@ -586,6 +1401,9 @@ const externalVoiceVolumeValue = document.getElementById('external-voice-volume-
 const externalMusicVolumeValue = document.getElementById('external-music-volume-value');
 const btnCalibrateLyrics = document.getElementById('btn-calibrate-lyrics');
 const modalCalibrateLyrics = document.getElementById('modal-calibrate-lyrics');
+const btnOpenCalibrateLyricsHelp = document.getElementById('btn-open-calibrate-lyrics-help');
+const modalCalibrateLyricsHelp = document.getElementById('modal-calibrate-lyrics-help');
+const btnCloseCalibrateLyricsHelp = document.getElementById('btn-close-calibrate-lyrics-help');
 const btnCloseCalibrate = document.getElementById('btn-close-calibrate');
 const calibrateScale = document.getElementById('calibrate-scale');
 const calibrateScaleValue = document.getElementById('calibrate-scale-value');
@@ -599,6 +1417,9 @@ const btnResetBpm = document.getElementById('btn-reset-bpm');
 const btnSaveCalibration = document.getElementById('btn-save-calibration');
 const btnSaveLyrics = document.getElementById('btn-save-lyrics');
 const btnClearLyrics = document.getElementById('btn-clear-lyrics');
+if (btnOpenCalibrateLyricsHelp) btnOpenCalibrateLyricsHelp.addEventListener('click', () => { playSFX('open'); openModal(modalCalibrateLyricsHelp); });
+if (btnCloseCalibrateLyricsHelp) btnCloseCalibrateLyricsHelp.addEventListener('click', () => { playSFX('close'); closeModal(modalCalibrateLyricsHelp); });
+if (modalCalibrateLyricsHelp) modalCalibrateLyricsHelp.addEventListener('click', event => { if (event.target === modalCalibrateLyricsHelp) closeModal(modalCalibrateLyricsHelp); });
 
 const statPlayTimePreview = document.getElementById('stat-play-time-preview');
 const statPlayTimeDetail = document.getElementById('stat-play-time-detail');
@@ -628,6 +1449,20 @@ const btnRemoveBg = document.getElementById('btn-remove-bg');
 const selectFont = document.getElementById('select-font');
 const inputCustomColor = document.getElementById('input-custom-color');
 const toggleDynamicColor = document.getElementById('toggle-dynamic-color');
+const toggleWindowSurfaceSmart = document.getElementById('toggle-window-surface-smart');
+const inputWindowSurfaceColor = document.getElementById('input-window-surface-color');
+const inputWindowSurfaceStrength = document.getElementById('input-window-surface-strength');
+const windowSurfaceStrengthValue = document.getElementById('window-surface-strength-value');
+const windowSurfacePreview = document.getElementById('window-surface-preview');
+const coverBgAnimationControls = document.getElementById('cover-bg-animation-controls');
+const coverBgAnimationStatus = document.getElementById('cover-bg-animation-status');
+const btnOpenCoverBgAnimation = document.getElementById('btn-open-cover-bg-animation');
+const modalCoverBgAnimation = document.getElementById('modal-cover-bg-animation');
+const btnCloseCoverBgAnimation = document.getElementById('btn-close-cover-bg-animation');
+const btnSaveCoverBgAnimation = document.getElementById('btn-save-cover-bg-animation');
+const selectCoverBgAnimation = document.getElementById('select-cover-bg-animation');
+const inputCoverBgAnimationIntensity = document.getElementById('input-cover-bg-animation-intensity');
+const coverBgAnimationIntensityValue = document.getElementById('cover-bg-animation-intensity-value');
 
 // B31 — Tanda 1: referencias de personalización avanzada.
 const inputGlassBlur = document.getElementById('input-glass-blur');
@@ -735,6 +1570,7 @@ async function saveSongFromUrl(rawUrl, titleOverride, artistOverride) {
   const ytId = extractYoutubeId(url);
 
   const songObj = {
+    addedAt: Date.now(),
     title: (titleOverride && titleOverride.trim()) || (ytId ? 'Video de YouTube' : 'Canción sin título'),
     artist: (artistOverride && artistOverride.trim()) || 'Artista desconocido',
     cover: ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=500&q=80',
@@ -1350,11 +2186,14 @@ function applyAccentColor(color) {
   document.documentElement.style.setProperty('--primary-color', color);
   document.documentElement.style.setProperty('--accent-color', color);
   localStorage.setItem('glasstrackAccentColor', color);
+  if (inputCustomColor && /^#[0-9a-f]{6}$/i.test(String(color))) inputCustomColor.value = color;
   // Elegir un color manual deja el color dinámico en pausa hasta que el usuario
   // lo vuelva a activar explícitamente.
   if (toggleDynamicColor) toggleDynamicColor.checked = false;
   localStorage.setItem('glasstrackDynamicColor', 'false');
   localStorage.setItem('glasstrackDynamicColorExplicit', 'false');
+  syncManualAccentControls();
+  if (typeof syncMiniPlayer === 'function') syncMiniPlayer(true);
 }
 // Restaura el color elegido en la sesión anterior (antes no se guardaba).
 (function restoreAccentColor() {
@@ -1362,6 +2201,7 @@ function applyAccentColor(color) {
   if (!saved) return;
   document.documentElement.style.setProperty('--primary-color', saved);
   document.documentElement.style.setProperty('--accent-color', saved);
+  if (inputCustomColor && /^#[0-9a-f]{6}$/i.test(String(saved))) inputCustomColor.value = saved;
   document.querySelectorAll('.color-dot[data-color]').forEach(d => {
     d.classList.toggle('active', d.dataset.color.toLowerCase() === saved.toLowerCase());
   });
@@ -1670,6 +2510,7 @@ function syncPlaybackSpeedIndicators() {
     karaokeSpeedBtn.title = `Velocidad real ${label}. Pulsar para cambiar`;
     karaokeSpeedBtn.setAttribute('aria-label', `Velocidad ${label}`);
   }
+  if (typeof syncMiniPlayer === 'function') syncMiniPlayer();
 }
 function syncCinemaSpeedLabel() { syncPlaybackSpeedIndicators(); }
 
@@ -1693,9 +2534,9 @@ if (inputAudioSpeed) {
   });
 }
 
-// Botón rápido de velocidad en el propio reproductor: alterna 1x -> 1.25x -> 1.5x -> 2x -> 1x
+// Botón rápido de velocidad: incluye velocidades lentas y rápidas; el valor inicial continúa siendo 1x.
 const btnQuickSpeed = document.getElementById('btn-quick-speed');
-const QUICK_SPEEDS = [1, 1.25, 1.5, 2];
+const QUICK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 if (btnQuickSpeed) {
   btnQuickSpeed.addEventListener('click', () => {
     playSFX('click');
@@ -2616,7 +3457,78 @@ function toggleExternalMixerPanel(force) {
   btnToggleExternalMixer.classList.toggle('active', open);
 }
 function externalInputForKind(kind) { return document.getElementById(`file-external-${kind}`); }
-function handleExternalSelectedFile(kind, file) { if (file && setExternalTrackFile(kind, file)) showToast(`${externalTrackRecord(kind).label} cargada.`, 'success', 1700); }
+async function analyzeAudioTrackRole(file) {
+  // Analizador local conservador: mide continuidad de energía y pausas. No usa IA
+  // ni sube el archivo a Internet; en archivos grandes, largos o ambiguos no adivina.
+  if (!file || !Number.isFinite(file.size) || file.size > 2.5 * 1024 * 1024) return { role: null, confidence: 0, reason: 'size' };
+  const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextCtor) return { role: null, confidence: 0, reason: 'unsupported' };
+  let context = null;
+  try {
+    context = new AudioContextCtor();
+    const buffer = await context.decodeAudioData(await file.arrayBuffer());
+    if (!buffer || buffer.duration < 4 || buffer.duration > 150) return { role: null, confidence: 0, reason: 'duration' };
+    const sampleRate = buffer.sampleRate || 44100;
+    const windowFrames = Math.max(256, Math.floor(sampleRate * 0.08));
+    const channelCount = Math.max(1, buffer.numberOfChannels || 1);
+    const channelData = Array.from({ length: channelCount }, (_, channel) => buffer.getChannelData(channel));
+    const samplesPerChunk = Math.max(1, Math.floor(sampleRate / 6000));
+    const energy = [];
+    for (let start = 0; start < buffer.length; start += windowFrames) {
+      const end = Math.min(buffer.length, start + windowFrames);
+      let sum = 0, count = 0;
+      for (const data of channelData) {
+        for (let i = start; i < end; i += samplesPerChunk) { const value = data[i] || 0; sum += value * value; count++; }
+      }
+      energy.push(count ? Math.sqrt(sum / count) : 0);
+    }
+    if (energy.length < 20) return { role: null, confidence: 0, reason: 'sample' };
+    const sorted = energy.slice().sort((a,b) => a-b);
+    const peak = sorted[Math.max(0, Math.floor(sorted.length * 0.95))] || 0;
+    if (peak < 0.0008) return { role: null, confidence: 0, reason: 'quiet' };
+    const silenceFloor = Math.max(0.00045, peak * 0.055);
+    const activeRatio = energy.filter(value => value > silenceFloor).length / energy.length;
+    const quietRatio = 1 - activeRatio;
+    let difference = 0;
+    for (let i = 1; i < energy.length; i++) difference += Math.abs(energy[i] - energy[i - 1]);
+    const variation = difference / Math.max(1, energy.length - 1) / peak;
+    // Silencios y entradas/salidas de energía marcadas pueden indicar pista vocal aislada.
+    if (quietRatio >= 0.28) {
+      return { role: 'voice', confidence: Math.min(0.88, 0.62 + quietRatio * 0.52), activeRatio, quietRatio, variation };
+    }
+    // Solo sugiere instrumental cuando la actividad es casi continua; no pretende reconocer voces cantadas.
+    if (activeRatio >= 0.96 && variation <= 0.12) {
+      return { role: 'music', confidence: Math.min(0.82, 0.66 + activeRatio * 0.16), activeRatio, quietRatio, variation };
+    }
+    return { role: null, confidence: 0, activeRatio, quietRatio, variation, reason: 'ambiguous' };
+  } catch (error) {
+    console.info('Análisis local de voz/instrumental omitido:', error?.message || error);
+    return { role: null, confidence: 0, reason: 'decode' };
+  } finally {
+    if (context && typeof context.close === 'function') { try { await context.close(); } catch (_) {} }
+  }
+}
+async function handleExternalSelectedFile(kind, file) {
+  if (!file) return;
+  let resolvedKind = kind;
+  if ((kind === 'voice' || kind === 'music') && (file.type?.startsWith('audio/') || /\.(mp3|wav|flac|ogg|m4a|aac|opus|webm)$/i.test(file.name || ''))) {
+    const analysis = await analyzeAudioTrackRole(file);
+    if (analysis.role && analysis.role !== kind && analysis.confidence >= 0.69) {
+      const targetLabel = analysis.role === 'voice' ? 'PISTA DE VOZ' : 'PISTA INSTRUMENTAL';
+      const currentLabel = kind === 'voice' ? 'pista de voz' : 'pista instrumental';
+      const move = confirm(`El análisis local de continuidad del audio sugiere que este archivo podría ser una ${targetLabel}.\n\n¿Quieres asignarlo a ${targetLabel} en lugar de ${currentLabel}?\n\nAceptar = usar la sugerencia. Cancelar = conservar la pista que elegiste.\n\nEs una estimación por pausas y energía, no una detección infalible.`);
+      if (move) resolvedKind = analysis.role;
+    }
+  }
+  if (setExternalTrackFile(resolvedKind, file)) {
+    const label = externalTrackRecord(resolvedKind)?.label || (resolvedKind === 'voice' ? 'Pista de voz' : 'Pista instrumental');
+    showToast(`${label} cargada.`, 'success', 1700);
+    if (kind === 'voice' || kind === 'music') {
+      const analysisNote = file.size > 2.5 * 1024 * 1024 ? ' Archivo grande: se conservó la asignación elegida manualmente.' : '';
+      if (analysisNote) showToast(analysisNote.trim(), 'info', 2800);
+    }
+  }
+}
 function renderExternalExtras() {
   externalExtraVisibleCount = externalTrackMix.extras.filter(rec => rec.visible || rec.file).length;
   refreshExternalMixerUI();
@@ -3057,16 +3969,161 @@ function serializeSongForBackup(song) {
   const copy = { ...song };
   delete copy.fileBlob;
   delete copy.url;
+  delete copy.accountId; // cada respaldo pertenece al perfil activo; no exportar identificadores internos de otras sesiones
   return copy;
 }
 
+function isSafeBackupPreferenceKey(key) {
+  if (typeof key !== 'string' || !key) return false;
+  // Nunca exportar identidad, cuentas, sesiones ni marcadores internos de diagnóstico.
+  if (/(account|session|token|auth|password|secret|email|activeprofile|initialized|storage.?persisted|library.*count|library.*had|library.*empty.*confirmed|library.*safety.*warning|backgroundremovedbyuser|custom.?background.*(had|type)|auto.?backup)/i.test(key)) return false;
+  return true;
+}
+
+function collectSafeBackupPreferences(profileId = activeProfileId) {
+  const snapshot = {};
+  const profileSnapshot = {};
+  const activePrefix = `glasstrack.profile.${String(profileId || GLASSTRACK_GUEST_ID)}.`;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key) continue;
+      const value = localStorage.getItem(key);
+      if (value === null) continue;
+      if (key.startsWith('glasstrack.profile.')) {
+        // Solo exportamos preferencias del perfil activo; nunca otros perfiles.
+        if (key.startsWith(activePrefix)) {
+          const suffix = key.slice(activePrefix.length);
+          if (isSafeBackupPreferenceKey(suffix) && !PROFILE_SCOPED_KEYS.includes(suffix)) profileSnapshot[suffix] = value;
+        }
+        continue;
+      }
+      if (!isSafeBackupPreferenceKey(key)) continue;
+      snapshot[key] = value;
+    }
+  } catch (error) {
+    console.warn('No se pudieron leer todas las preferencias para el respaldo:', error);
+  }
+  return { global: snapshot, profile: profileSnapshot };
+}
+
+function readAllSongsFromDatabase() {
+  return new Promise((resolve, reject) => {
+    if (!db || !db.objectStoreNames.contains('songs')) {
+      reject(new Error('IndexedDB no está disponible; no se generó una copia incompleta.'));
+      return;
+    }
+    let tx;
+    let request;
+    try {
+      tx = db.transaction(['songs'], 'readonly');
+      request = tx.objectStore('songs').getAll();
+      request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result : []);
+      request.onerror = () => reject(request.error || new Error('No se pudo leer la biblioteca desde IndexedDB.'));
+      tx.onerror = () => reject(tx.error || new Error('Falló la lectura de la biblioteca.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló la lectura de la biblioteca.'));
+    } catch (error) { reject(error); }
+  });
+}
+
+function readSettingRecordFromDatabase(key) {
+  return new Promise((resolve, reject) => {
+    if (!db || !db.objectStoreNames.contains('settings')) { resolve(null); return; }
+    try {
+      const tx = db.transaction(['settings'], 'readonly');
+      const request = tx.objectStore('settings').get(key);
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error || new Error('No se pudo leer la configuración almacenada.'));
+      tx.onerror = () => reject(tx.error || new Error('Falló la lectura de la configuración.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló la lectura de la configuración.'));
+    } catch (error) { reject(error); }
+  });
+}
+
+function safeArchiveBaseName(name, fallback) {
+  const base = String(name || fallback || 'archivo.bin').split(/[\\/]/).pop();
+  const safe = base.replace(/[^a-z0-9._-]+/gi, '_').replace(/^\.+/, '').slice(0, 110);
+  return safe || 'archivo.bin';
+}
+
 async function collectBackupPayload(includeFiles = false) {
-  const songs = Array.isArray(songList) ? songList : [];
+  // El respaldo se lee directamente de IndexedDB, no de la lista visual filtrada:
+  // una lista temporalmente vacía no debe producir silenciosamente un ZIP vacío.
+  const allStoredSongs = await readAllSongsFromDatabase();
+  const targetProfile = activeProfileId || GLASSTRACK_GUEST_ID;
+  const songs = allStoredSongs.filter(song => (song.accountId || GLASSTRACK_GUEST_ID) === targetProfile);
+  const countKey = libraryCountStorageKey(targetProfile);
+  const hintRaw = localStorage.getItem(countKey);
+  const hint = hintRaw === null ? null : Math.max(0, Number(hintRaw) || 0);
+  const profileHadSongs = localStorage.getItem(profileHadSongsKey(targetProfile)) === 'true';
+  const profileEmptyWasConfirmed = localStorage.getItem(profileEmptyConfirmedKey(targetProfile)) === 'true';
+  const legacyHadSongs = String(targetProfile) === GLASSTRACK_GUEST_ID && localStorage.getItem('glasstrack_library_had_songs_v1') === 'true';
+  const legacyEmptyWasConfirmed = localStorage.getItem('glasstrack_library_empty_confirmed_v1') === 'true';
+  const allSongProfiles = await readAllSongProfilesFromDatabase().catch(error => {
+    setLibrarySafetyBanner('No se pudieron leer los puntos de datos de canciones. Se canceló el respaldo completo para no guardar una copia parcial.');
+    throw error;
+  });
+  const profilesForAccount = allSongProfiles.filter(profile => String(profile.accountId || GLASSTRACK_GUEST_ID) === String(targetProfile));
+  const activeProfilesForAccount = profilesForAccount.filter(profile => !profile.archived);
+  const unexpectedEmptyProfile = (songs.length === 0 && (
+    hint > 0 ||
+    (!profileEmptyWasConfirmed && profileHadSongs) ||
+    activeProfilesForAccount.length > 0 ||
+    (legacyHadSongs && !legacyEmptyWasConfirmed && hintRaw === null)
+  )) || activeProfilesForAccount.length > songs.length;
+  if (unexpectedEmptyProfile) {
+    const warning = `Se canceló el respaldo: el perfil «${targetProfile === GLASSTRACK_GUEST_ID ? 'Invitado' : 'actual'}» aparece sin audio, pero hay señales de que antes contenía canciones. No se creó una copia vacía ni se reemplazó la anterior.`;
+    setLibrarySafetyBanner(warning);
+    throw new Error(warning);
+  }
+  if (hint !== null && hint > songs.length) {
+    const warningMessage = `La copia se detuvo para evitar respaldar solo ${songs.length} canción(es): el último recuento fiable de este perfil era ${hint}. Comprueba el perfil y la ubicación original antes de exportar.`;
+    setLibrarySafetyBanner(warningMessage);
+    throw new Error(warningMessage);
+  }
+  const archivedSongProfiles = profilesForAccount;
+  let backgroundRecord;
+  try {
+    backgroundRecord = await readSettingRecordFromDatabase('background');
+  } catch (error) {
+    console.warn('No se pudo leer el fondo para el respaldo:', error);
+    setLibrarySafetyBanner('Se canceló el respaldo completo porque no se pudo leer el fondo guardado. El archivo ZIP anterior no debe reemplazarse con una copia incompleta.');
+    throw new Error('No se pudo comprobar el fondo personalizado. No se ha creado ni sobrescrito el respaldo.');
+  }
+  const backgroundWasExpected = localStorage.getItem('glasstrack_custom_background_had_v1') === 'true';
+  const backgroundWasExplicitlyRemoved = localStorage.getItem('glasstrackBackgroundRemovedByUser') === 'true';
+  if (includeFiles && backgroundWasExpected && !backgroundWasExplicitlyRemoved && !(backgroundRecord && backgroundRecord.blob)) {
+    const warning = 'Se canceló el respaldo completo: antes había un fondo personalizado, pero ahora no aparece en IndexedDB. No se sobrescribirá una copia temporal anterior.';
+    setLibrarySafetyBanner(warning);
+    throw new Error(warning);
+  }
+  const preferences = collectSafeBackupPreferences(targetProfile);
+  const files = [];
+  const usedPaths = new Set();
+  songs.forEach((song, index) => {
+    const base = safeArchiveBaseName(song.fileBlob?.name, `${String(song.title || 'song').replace(/[^a-z0-9._-]+/gi, '_')}.bin`);
+    let path = `songs/${String(index + 1).padStart(5, '0')}_${base}`;
+    let suffix = 1;
+    while (usedPaths.has(path)) {
+      path = `songs/${String(index + 1).padStart(5, '0')}_${suffix++}_${base}`;
+    }
+    usedPaths.add(path);
+    files.push({
+      index,
+      name: base,
+      path,
+      type: song.fileBlob?.type || 'application/octet-stream',
+      hasBinary: !!song.fileBlob
+    });
+  });
+
   const payload = {
     format: 'glasstrack-backup',
-    version: 1,
+    version: 3,
     exportedAt: new Date().toISOString(),
     songs: songs.map(serializeSongForBackup),
+    archivedSongProfiles,
+    files: includeFiles ? files : undefined,
     playlists,
     audioSettings: localStorage.getItem('audioSettings'),
     listeningStats: readProfileValue('listeningStats', activeProfileId, '{}'),
@@ -3077,41 +4134,426 @@ async function collectBackupPayload(includeFiles = false) {
     glasstrackShowBar: localStorage.getItem('glasstrackShowBar'),
     glasstrackShowIcon: localStorage.getItem('glasstrackShowIcon'),
     glasstrackShowName: localStorage.getItem('glasstrackShowName'),
-    glasstrackMediaKeys: localStorage.getItem('glasstrackMediaKeys')
+    glasstrackMediaKeys: localStorage.getItem('glasstrackMediaKeys'),
+    preferences,
+    background: backgroundRecord && backgroundRecord.blob
+      ? { present: true, type: backgroundRecord.type === 'video' ? 'video' : 'image', mimeType: backgroundRecord.blob.type || (backgroundRecord.type === 'video' ? 'video/mp4' : 'image/*'), name: safeArchiveBaseName(backgroundRecord.blob.name, `custom-background.${backgroundRecord.type === 'video' ? 'mp4' : 'bin'}`), path: 'background/custom-background.bin', binaryIncluded: !!includeFiles }
+      : { present: false, binaryIncluded: false }
   };
   if (includeFiles) {
-    payload.files = songs.map((song, index) => ({
-      index,
-      name: song.fileBlob?.name || `${String(song.title || 'song').replace(/[^a-z0-9._-]+/gi, '_')}.bin`,
-      type: song.fileBlob?.type || 'application/octet-stream'
-    }));
+    Object.defineProperty(payload, '_archiveSongs', { value: songs, enumerable: false });
+    Object.defineProperty(payload, '_backgroundBlob', { value: backgroundRecord?.blob || null, enumerable: false });
   }
   return payload;
 }
 
 async function exportLibraryJson() {
-  const payload = await collectBackupPayload(false);
-  downloadFileBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' }), 'glasstrack-backup.json');
-  showToast('Copia JSON exportada.', 'info', 1800);
+  try {
+    const payload = await collectBackupPayload(false);
+    downloadFileBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' }), 'glasstrack-backup.json');
+    showToast('Copia JSON exportada: contiene metadatos y preferencias, pero no los archivos de audio ni el fondo binario. Para una copia completa usa ZIP/JAR.', 'warning', 6000);
+  } catch (error) {
+    console.error('No se pudo exportar la copia JSON:', error);
+    showToast(error.message || 'No se pudo exportar la copia JSON.', 'error', 6500);
+  }
+}
+
+async function buildCompleteLibraryArchiveBlob() {
+  if (!window.JSZip) throw new Error('No se pudo cargar el motor ZIP. Recarga la página e inténtalo de nuevo.');
+  const payload = await collectBackupPayload(true);
+  const zip = new JSZip();
+  const songs = payload._archiveSongs || [];
+  const backgroundBlob = payload._backgroundBlob;
+
+  // Un ZIP que se usa como punto de recuperación debe contener todos los audios.
+  // Mejor detenerlo que reemplazar un respaldo bueno con uno parcial.
+  const missingAudio = songs.find(song => !(song?.fileBlob instanceof Blob) || song.fileBlob.size === 0);
+  if (missingAudio) {
+    const title = String(missingAudio.title || missingAudio.fileName || 'una canción sin nombre').slice(0, 100);
+    throw new Error(`Respaldo cancelado: falta el archivo de audio de «${title}». No se ha sobrescrito ninguna copia. Comprueba la biblioteca antes de respaldar.`);
+  }
+
+  zip.file('glasstrack-backup.json', JSON.stringify(payload, null, 2));
+  for (let i = 0; i < songs.length; i++) {
+    const fileInfo = payload.files?.[i];
+    const blob = songs[i]?.fileBlob;
+    if (!blob || !fileInfo?.path) throw new Error('Respaldo cancelado: la lista de archivos no coincide con los audios de la biblioteca.');
+    zip.file(fileInfo.path, blob);
+  }
+  if (backgroundBlob && payload.background?.path) zip.file(payload.background.path, backgroundBlob);
+
+  const out = await zip.generateAsync({
+    type: 'blob',
+    compression: 'STORE',
+    streamFiles: true,
+    onUpdate: metadata => {
+      const status = document.getElementById('auto-backup-status');
+      if (autoBackupInProgress && status && Number.isFinite(metadata?.percent)) {
+        status.textContent = `Preparando respaldo completo… ${Math.round(metadata.percent)}%`;
+      }
+    }
+  });
+  if (!(out instanceof Blob) || out.size < 100) throw new Error('El archivo generado está vacío o incompleto. Se conservará el respaldo anterior.');
+  return { blob: out, payload, songCount: songs.length, backgroundIncluded: !!backgroundBlob };
 }
 
 async function exportLibraryArchive(extension) {
-  if (!window.JSZip) {
-    showToast('No se pudo cargar el motor ZIP. Recarga la página e inténtalo de nuevo.', 'error');
+  try {
+    const result = await buildCompleteLibraryArchiveBlob();
+    const filename = `glasstrack-backup.${extension}`;
+    downloadFileBlob(result.blob, filename);
+    showToast(`Copia ${extension.toUpperCase()} exportada: ${result.songCount} canción(es) de la cuenta activa${result.backgroundIncluded ? ' y fondo personalizado' : ''}. Conserva este archivo fuera de la carpeta de Glasstrack.`, 'success', 5000);
+  } catch (error) {
+    console.error('No se pudo exportar la copia ZIP/JAR:', error);
+    showToast(error.message || 'No se pudo exportar la copia completa.', 'error', 7000);
+  }
+}
+
+function setAutoBackupStatus(message, state = '') {
+  const status = document.getElementById('auto-backup-status');
+  if (!status) return;
+  const next = String(message || '');
+  if (status.textContent !== next) status.textContent = next;
+  if (state) status.dataset.state = state;
+  else delete status.dataset.state;
+}
+
+function markAutoBackupDirty(reason = 'cambio') {
+  autoBackupChangeVersion++;
+  autoBackupDirty = true;
+  if (autoBackupDirectoryHandle && localStorage.getItem(AUTO_BACKUP_ENABLED_KEY) === 'true') {
+    setAutoBackupStatus(`Hay cambios pendientes para el respaldo temporal (${reason}). Se guardarán en el próximo intervalo.`, 'warning');
+  }
+}
+
+function getAutoBackupIntervalMs() {
+  const select = document.getElementById('auto-backup-interval');
+  let minutes = Number(select?.value || localStorage.getItem(AUTO_BACKUP_INTERVAL_KEY) || 2);
+  if (![1, 2, 5].includes(minutes)) minutes = 2;
+  try { localStorage.setItem(AUTO_BACKUP_INTERVAL_KEY, String(minutes)); } catch (_) {}
+  return minutes * 60 * 1000;
+}
+
+function getAutoBackupFilename() {
+  const account = typeof currentAccount === 'function' ? currentAccount() : null;
+  const profileName = activeProfileId === GLASSTRACK_GUEST_ID ? 'Invitado' : (account?.name || 'Cuenta');
+  const safe = String(profileName).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'Cuenta';
+  return `Glasstrack_Respaldo_Temporal_${safe}.zip`;
+}
+
+function autoBackupCapabilityAvailable() {
+  return !!(window.isSecureContext && typeof window.showDirectoryPicker === 'function');
+}
+
+async function persistAutoBackupDirectory(handle) {
+  if (!db || !db.objectStoreNames.contains('settings')) throw new Error('IndexedDB no está lista para guardar la carpeta elegida.');
+  await new Promise((resolve, reject) => {
+    let tx;
+    try {
+      tx = db.transaction(['settings'], 'readwrite');
+      tx.objectStore('settings').put({ key: AUTO_BACKUP_DIRECTORY_KEY, directoryHandle: handle, savedAt: Date.now() });
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error('No se pudo guardar la referencia de la carpeta.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló el guardado de la carpeta.'));
+    } catch (error) { reject(error); }
+  });
+}
+
+async function getAutoBackupDirectoryPermission(handle, mayPrompt = false) {
+  if (!handle) return 'denied';
+  try {
+    if (typeof handle.queryPermission === 'function') {
+      const current = await handle.queryPermission({ mode: 'readwrite' });
+      if (current === 'granted') return current;
+    }
+    if (mayPrompt && typeof handle.requestPermission === 'function') {
+      return await handle.requestPermission({ mode: 'readwrite' });
+    }
+  } catch (error) {
+    console.warn('No se pudo comprobar el permiso de la carpeta de respaldo:', error);
+  }
+  return 'denied';
+}
+
+function autoBackupStateKey(profileId = activeProfileId) {
+  return AUTO_BACKUP_STATE_PREFIX + encodeURIComponent(String(profileId || GLASSTRACK_GUEST_ID));
+}
+
+async function persistAutoBackupState(state) {
+  if (!db || !db.objectStoreNames.contains('settings')) throw new Error('No se pudo guardar el registro de verificación del respaldo.');
+  await new Promise((resolve, reject) => {
+    let tx;
+    try {
+      tx = db.transaction(['settings'], 'readwrite');
+      tx.objectStore('settings').put({ key: autoBackupStateKey(state.profileId), ...state });
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error('No se pudo guardar la verificación del respaldo.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló la verificación del respaldo.'));
+    } catch (error) { reject(error); }
+  });
+}
+
+async function inspectExistingAutoBackup(directoryHandle, filename) {
+  let fileHandle;
+  try {
+    fileHandle = await directoryHandle.getFileHandle(filename, { create: false });
+  } catch (error) {
+    if (error && error.name === 'NotFoundError') return { exists: false, songCount: null, verified: true };
+    throw new Error('No se pudo comprobar el respaldo anterior; por seguridad no se sobrescribirá.');
+  }
+
+  let file;
+  try { file = await fileHandle.getFile(); }
+  catch (_) { throw new Error('No se pudo leer el ZIP anterior. No se ha sobrescrito.'); }
+
+  // No cargamos el ZIP anterior entero en RAM: una biblioteca musical puede ser grande.
+  // Solo confiamos en el recuento que registramos después de un cierre correcto y comprobado.
+  let priorState = null;
+  try { priorState = await readSettingRecordFromDatabase(autoBackupStateKey(activeProfileId)); }
+  catch (_) { priorState = null; }
+  const verified = !!priorState && priorState.fileName === filename &&
+    Number.isFinite(Number(priorState.songCount)) &&
+    Number(priorState.fileSize) === Number(file.size) &&
+    Number(priorState.fileLastModified) === Number(file.lastModified);
+  return {
+    exists: true,
+    songCount: verified ? Number(priorState.songCount) : null,
+    verified,
+    size: file.size,
+    lastModified: file.lastModified
+  };
+}
+
+async function writeCompleteAutoBackup({ manual = false } = {}) {
+  if (autoBackupInProgress) return false;
+  if (typeof glasstrackBulkImportActive !== 'undefined' && glasstrackBulkImportActive) {
+    autoBackupDirty = true;
+    if (manual) setAutoBackupStatus('El respaldo esperará a que termine la importación para guardar un punto completo.', 'warning');
+    return false;
+  }
+  if (!autoBackupDirectoryHandle) {
+    setAutoBackupStatus('Primero elige una carpeta de respaldo fuera de Glasstrack.', 'warning');
+    return false;
+  }
+  autoBackupInProgress = true;
+  const versionAtStart = autoBackupChangeVersion;
+  const btnNow = document.getElementById('btn-auto-backup-now');
+  if (btnNow) btnNow.disabled = true;
+  setAutoBackupStatus('Comprobando la biblioteca y preparando un ZIP completo…');
+  let writable = null;
+  let archiveCommitted = false;
+  try {
+    const permission = await getAutoBackupDirectoryPermission(autoBackupDirectoryHandle, manual);
+    if (permission !== 'granted') {
+      throw new Error('El navegador necesita permiso para escribir en la carpeta. Pulsa «Respaldar ahora» y concede el acceso, o vuelve a elegir la carpeta.');
+    }
+    const result = await buildCompleteLibraryArchiveBlob();
+    const filename = getAutoBackupFilename();
+    const previous = await inspectExistingAutoBackup(autoBackupDirectoryHandle, filename);
+    if (previous.exists && !previous.verified) {
+      const warning = 'Ya existe un archivo de respaldo con ese nombre, pero Glasstrack no puede verificar su último recuento sin arriesgar memoria o confiar en datos incompletos. El archivo anterior se conservará.';
+      if (!manual) throw new Error(warning + ' Pulsa «Respaldar ahora» si has comprobado la biblioteca y quieres autorizar el reemplazo.');
+      const confirmed = window.confirm(`${warning} ¿Confirmas que la biblioteca actual ya fue revisada y autorizas reemplazarlo?`);
+      if (!confirmed) throw new Error(warning + ' No se modificó el archivo anterior.');
+    }
+    if (previous.exists && previous.verified && previous.songCount > result.songCount) {
+      const warning = `El respaldo anterior contiene ${previous.songCount} canción(es), pero ahora Glasstrack encontró ${result.songCount}. Se conservará el ZIP anterior para evitar reemplazar una biblioteca más completa por otra reducida.`;
+      if (!manual) throw new Error(warning + ' Comprueba la biblioteca; si borraste canciones intencionalmente, pulsa «Respaldar ahora» y confirma el reemplazo.');
+      const confirmed = window.confirm(`${warning} ¿Confirmas que la reducción fue intencional y quieres reemplazar el respaldo anterior?`);
+      if (!confirmed) throw new Error(warning + ' No se modificó el archivo anterior.');
+    }
+    const fileHandle = await autoBackupDirectoryHandle.getFileHandle(filename, { create: true });
+    writable = await fileHandle.createWritable({ keepExistingData: false });
+    await writable.write(result.blob);
+    await writable.close();
+    writable = null;
+    archiveCommitted = true;
+    // Guarda la huella después del cierre confirmado; archivos modificados fuera de Glasstrack
+    // no se consideran verificados y no serán sobrescritos automáticamente.
+    const finalFile = await fileHandle.getFile();
+    const finishedAt = new Date().toISOString();
+    await persistAutoBackupState({
+      profileId: activeProfileId,
+      fileName: filename,
+      fileSize: finalFile.size,
+      fileLastModified: finalFile.lastModified,
+      songCount: result.songCount,
+      savedAt: finishedAt
+    });
+    try { localStorage.setItem(AUTO_BACKUP_LAST_SUCCESS_KEY, finishedAt); } catch (_) {}
+    autoBackupDirty = autoBackupChangeVersion !== versionAtStart;
+    const formatted = new Date(finishedAt).toLocaleString();
+    setAutoBackupStatus(`Respaldo completo guardado: ${filename} · ${result.songCount} canción(es)${result.backgroundIncluded ? ' · fondo incluido' : ''} · ${formatted}${autoBackupDirty ? ' · hay cambios nuevos pendientes' : ''}`, 'success');
+    return true;
+  } catch (error) {
+    if (writable) {
+      try { await writable.abort(); } catch (_) {}
+    }
+    console.error('Falló el respaldo temporal externo:', error);
+    autoBackupDirty = true;
+    if (archiveCommitted) {
+      setAutoBackupStatus(`El ZIP se escribió, pero no se pudo guardar su registro de verificación (${error.message || 'error de registro'}). Por seguridad, el siguiente intento automático no lo sobrescribirá hasta que lo autorices manualmente.`, 'warning');
+    } else {
+      setAutoBackupStatus(error.message || 'Falló el respaldo temporal; la copia anterior se conserva si ya existía.', 'error');
+    }
+    if (manual) showToast(error.message || (archiveCommitted ? 'El ZIP se guardó, pero no se verificó su registro.' : 'No se pudo crear el respaldo temporal.'), 'error', 7000);
+    return false;
+  } finally {
+    autoBackupInProgress = false;
+    if (btnNow) btnNow.disabled = !autoBackupDirectoryHandle;
+  }
+}
+
+function stopAutoBackupTimer() {
+  if (autoBackupTimerId !== null) {
+    clearInterval(autoBackupTimerId);
+    autoBackupTimerId = null;
+  }
+}
+
+function startAutoBackupTimer() {
+  stopAutoBackupTimer();
+  if (localStorage.getItem(AUTO_BACKUP_ENABLED_KEY) !== 'true' || !autoBackupDirectoryHandle) return;
+  autoBackupTimerId = setInterval(() => {
+    if (document.visibilityState === 'hidden') return; // no intentar acceso a carpetas en segundo plano
+    if (!autoBackupDirty || autoBackupInProgress) return;
+    writeCompleteAutoBackup({ manual: false });
+  }, getAutoBackupIntervalMs());
+}
+
+async function handleChooseAutoBackupFolder() {
+  if (!autoBackupCapabilityAvailable()) {
+    setAutoBackupStatus('Este navegador o la forma de abrir Glasstrack no permite elegir carpetas. Usa Exportar ZIP/JAR manual; para el respaldo automático abre Glasstrack en un navegador Chromium compatible y un contexto seguro.', 'warning');
     return;
   }
-  const zip = new JSZip();
-  const payload = await collectBackupPayload(true);
-  zip.file('glasstrack-backup.json', JSON.stringify(payload, null, 2));
-  const songsFolder = zip.folder('songs');
-  for (let i = 0; i < songList.length; i++) {
-    const blob = songList[i]?.fileBlob;
-    if (blob && songsFolder) songsFolder.file(payload.files[i].name, blob);
+  try {
+    const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+    // El selector nativo concede normalmente acceso a la carpeta. Comprobamos el permiso de todos modos.
+    const permission = await getAutoBackupDirectoryPermission(handle, true);
+    if (permission !== 'granted') {
+      setAutoBackupStatus('No se concedió permiso de escritura. No se activó el respaldo automático.', 'warning');
+      return;
+    }
+    await persistAutoBackupDirectory(handle);
+    autoBackupDirectoryHandle = handle;
+    const btnNow = document.getElementById('btn-auto-backup-now');
+    if (btnNow) btnNow.disabled = false;
+    setAutoBackupStatus(`Carpeta seleccionada. La copia se guardará como ${getAutoBackupFilename()}. Activa el respaldo automático o pulsa «Respaldar ahora» para crear la primera copia.`, 'success');
+    if (localStorage.getItem(AUTO_BACKUP_ENABLED_KEY) === 'true') {
+      autoBackupDirty = true;
+      startAutoBackupTimer();
+      await writeCompleteAutoBackup({ manual: true });
+    }
+  } catch (error) {
+    if (error && error.name === 'AbortError') return;
+    console.error('No se pudo seleccionar la carpeta de respaldo:', error);
+    setAutoBackupStatus(error.message || 'No se pudo seleccionar esa carpeta.', 'error');
   }
-  const out = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
-  const filename = `glasstrack-backup.${extension}`;
-  downloadFileBlob(out, filename);
-  showToast(`Copia ${extension.toUpperCase()} exportada.`, 'info', 1800);
+}
+
+async function handleAutoBackupToggle(enabled) {
+  if (!enabled) {
+    try { localStorage.setItem(AUTO_BACKUP_ENABLED_KEY, 'false'); } catch (_) {}
+    stopAutoBackupTimer();
+    setAutoBackupStatus(autoBackupDirectoryHandle ? 'Respaldo automático desactivado. Puedes crear una copia manual cuando quieras.' : 'Desactivado. Elige una carpeta para comenzar.');
+    return;
+  }
+  if (!autoBackupDirectoryHandle) {
+    const toggle = document.getElementById('toggle-auto-backup');
+    if (toggle) toggle.checked = false;
+    try { localStorage.setItem(AUTO_BACKUP_ENABLED_KEY, 'false'); } catch (_) {}
+    setAutoBackupStatus('Elige primero una carpeta de respaldo.', 'warning');
+    return;
+  }
+  const permission = await getAutoBackupDirectoryPermission(autoBackupDirectoryHandle, true);
+  if (permission !== 'granted') {
+    const toggle = document.getElementById('toggle-auto-backup');
+    if (toggle) toggle.checked = false;
+    try { localStorage.setItem(AUTO_BACKUP_ENABLED_KEY, 'false'); } catch (_) {}
+    setAutoBackupStatus('El permiso de escritura no está disponible. Vuelve a elegir la carpeta para continuar.', 'warning');
+    return;
+  }
+  try { localStorage.setItem(AUTO_BACKUP_ENABLED_KEY, 'true'); } catch (_) {}
+  autoBackupDirty = true; // crear un primer punto de recuperación al activarlo
+  startAutoBackupTimer();
+  await writeCompleteAutoBackup({ manual: true });
+}
+
+async function initializeAutoBackup() {
+  if (autoBackupInitialized) return;
+  autoBackupInitialized = true;
+  const folderButton = document.getElementById('btn-auto-backup-folder');
+  const backupButton = document.getElementById('btn-auto-backup-now');
+  const toggle = document.getElementById('toggle-auto-backup');
+  const intervalSelect = document.getElementById('auto-backup-interval');
+  if (!folderButton || !backupButton || !toggle || !intervalSelect) return;
+
+  if (!autoBackupCapabilityAvailable()) {
+    setAutoBackupStatus('Respaldo automático por carpeta no disponible en esta forma de abrir Glasstrack. Puedes usar Exportar ZIP/JAR; no es necesario instalar nada para la copia manual.', 'warning');
+    folderButton.disabled = true;
+    backupButton.disabled = true;
+  }
+  try {
+    const savedInterval = Number(localStorage.getItem(AUTO_BACKUP_INTERVAL_KEY) || intervalSelect.value || 2);
+    intervalSelect.value = [1, 2, 5].includes(savedInterval) ? String(savedInterval) : '2';
+    toggle.checked = localStorage.getItem(AUTO_BACKUP_ENABLED_KEY) === 'true';
+  } catch (_) { toggle.checked = false; }
+
+  folderButton.addEventListener('click', handleChooseAutoBackupFolder);
+  backupButton.addEventListener('click', () => writeCompleteAutoBackup({ manual: true }));
+  toggle.addEventListener('change', () => handleAutoBackupToggle(toggle.checked));
+  intervalSelect.addEventListener('change', () => {
+    try { localStorage.setItem(AUTO_BACKUP_INTERVAL_KEY, String(intervalSelect.value)); } catch (_) {}
+    startAutoBackupTimer();
+    setAutoBackupStatus(`Intervalo del respaldo temporal: cada ${intervalSelect.value} minuto(s).`, '');
+  });
+
+  // Solo ajustes deliberados dentro de los paneles marcan preferencias pendientes.
+  const backupControls = new Set(['btn-auto-backup-folder','btn-auto-backup-now','toggle-auto-backup','auto-backup-interval','btn-export-json','btn-export-zip','btn-export-jar']);
+  document.addEventListener('change', event => {
+    const target = event.target;
+    if (!target || backupControls.has(target.id)) return;
+    if (target.closest && target.closest('.settings-panel')) markAutoBackupDirty('preferencias');
+  }, true);
+  document.addEventListener('input', event => {
+    const target = event.target;
+    if (!target || backupControls.has(target.id)) return;
+    if (target.closest && target.closest('.settings-panel')) markAutoBackupDirty('preferencias');
+  }, true);
+  document.addEventListener('click', event => {
+    const target = event.target?.closest?.('.settings-panel button, .settings-panel [role="button"]');
+    if (!target || backupControls.has(target.id) || target.closest('.auto-backup-setting')) return;
+    // Excluir navegación y acciones de lectura/no destructivas; botones de configuración pueden guardar estado.
+    if (target.classList.contains('btn-sub-back') || target.id.startsWith('btn-export-') || target.id.startsWith('btn-library-')) return;
+    markAutoBackupDirty('preferencias');
+  }, true);
+
+  if (!autoBackupCapabilityAvailable()) return;
+  try {
+    const record = await readSettingRecordFromDatabase(AUTO_BACKUP_DIRECTORY_KEY);
+    const handle = record?.directoryHandle;
+    if (handle && typeof handle.getFileHandle === 'function') {
+      autoBackupDirectoryHandle = handle;
+      const permission = await getAutoBackupDirectoryPermission(handle, false);
+      if (permission === 'granted') {
+        backupButton.disabled = false;
+        setAutoBackupStatus(`Carpeta de respaldo disponible. Archivo: ${getAutoBackupFilename()}.`, 'success');
+        if (toggle.checked) {
+          autoBackupDirty = true; // una recarga inicial genera un snapshot actual con este perfil
+          startAutoBackupTimer();
+          await writeCompleteAutoBackup({ manual: false });
+        }
+      } else {
+        autoBackupDirectoryHandle = null;
+        toggle.checked = false;
+        try { localStorage.setItem(AUTO_BACKUP_ENABLED_KEY, 'false'); } catch (_) {}
+        setAutoBackupStatus('Se encontró una carpeta guardada, pero el navegador requiere volver a conceder acceso. Pulsa «Elegir carpeta de respaldo».', 'warning');
+      }
+    }
+  } catch (error) {
+    console.warn('No se pudo recuperar el acceso a la carpeta de respaldo:', error);
+    setAutoBackupStatus('No se pudo recuperar el permiso de la carpeta. Vuelve a elegirla; las copias ZIP/JAR manuales siguen disponibles.', 'warning');
+  }
 }
 
 function remapPlaylistEntries(importedPlaylists, idMap) {
@@ -3137,11 +4579,12 @@ async function importLibraryJsonPayload(payload, zip = null) {
     let fileBlob = null;
     const fileInfo = Array.isArray(payload.files) ? payload.files.find(f => f.index === i) : null;
     if (zip && fileInfo) {
-      const archiveFile = zip.file(`songs/${fileInfo.name}`);
+      const archivePath = fileInfo.path || `songs/${fileInfo.name}`; // compatibilidad con ZIP antiguos
+      const archiveFile = zip.file(archivePath);
       if (archiveFile) {
         const bytes = await archiveFile.async('uint8array');
         fileBlob = new Blob([bytes], { type: fileInfo.type || 'application/octet-stream' });
-        try { fileBlob.name = fileInfo.name; } catch (e) {}
+        try { fileBlob.name = fileInfo.name; } catch (_) {}
       }
     }
     if (!fileBlob && source.fileBlob) fileBlob = source.fileBlob;
@@ -3153,19 +4596,55 @@ async function importLibraryJsonPayload(payload, zip = null) {
       url: fileBlob ? URL.createObjectURL(fileBlob) : ''
     };
     delete song.id;
+    ensureSongIdentityFields(song, fileBlob);
 
     if (!db) throw new Error('La base de datos aún no está lista.');
     await new Promise((resolve, reject) => {
-      const tx = db.transaction(['songs'], 'readwrite');
-      const req = tx.objectStore('songs').add(song);
-      req.onsuccess = e => {
-        if (source.id !== undefined) idMap.set(String(source.id), e.target.result);
-        song.id = e.target.result;
-        resolve();
-      };
-      req.onerror = () => reject(req.error || new Error('No se pudo importar una canción.'));
+      let tx;
+      let req;
+      let newId;
+      try {
+        const stores = ['songs'];
+        if (db.objectStoreNames.contains(SONG_PROFILES_STORE)) stores.push(SONG_PROFILES_STORE);
+        tx = db.transaction(stores, 'readwrite');
+        req = tx.objectStore('songs').add(song);
+        req.onsuccess = e => {
+          newId = e.target.result;
+          song.id = newId;
+          if (stores.includes(SONG_PROFILES_STORE)) putSongProfileInStore(tx.objectStore(SONG_PROFILES_STORE), song, { lastSongId: newId, archived: false });
+        };
+        req.onerror = () => reject(req.error || new Error('No se pudo importar una canción.'));
+        tx.oncomplete = () => {
+          if (source.id !== undefined) idMap.set(String(source.id), newId);
+          song.id = newId;
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error || new Error('Falló la transacción de importación.'));
+        tx.onabort = () => reject(tx.error || new Error('Se canceló la transacción de importación.'));
+      } catch (error) { reject(error); }
     });
     importedCount++;
+  }
+
+  if (Array.isArray(payload.archivedSongProfiles) && db && db.objectStoreNames.contains(SONG_PROFILES_STORE)) {
+    const profileRecords = payload.archivedSongProfiles.filter(profile => profile && profile.identityKey && profile.songData);
+    if (profileRecords.length) {
+      await new Promise((resolve, reject) => {
+        try {
+          const tx = db.transaction([SONG_PROFILES_STORE], 'readwrite');
+          const store = tx.objectStore(SONG_PROFILES_STORE);
+          profileRecords.forEach(profile => {
+            const copy = { ...profile, accountId: activeProfileId };
+            copy.profileKey = `${String(activeProfileId || GLASSTRACK_GUEST_ID)}::${String(copy.identityKey)}`;
+            persistSongProfileVaultRecord(copy);
+            store.put(copy);
+          });
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error || new Error('No se pudieron restaurar los puntos de datos de canciones.'));
+          tx.onabort = () => reject(tx.error || new Error('Se canceló la restauración de los puntos de datos.'));
+        } catch (error) { reject(error); }
+      });
+    }
   }
 
   if (payload.playlists) {
@@ -3179,9 +4658,58 @@ async function importLibraryJsonPayload(payload, zip = null) {
     if (['listeningStats','totalPlayedSeconds','concludorChain'].includes(key)) writeProfileValue(key, payload[key]);
     else localStorage.setItem(key, payload[key]);
   });
+
+  let restoredBackground = false;
+  if (zip && payload.background?.present && payload.background.path) {
+    const bgFile = zip.file(payload.background.path);
+    if (bgFile) {
+      const bytes = await bgFile.async('uint8array');
+      const mime = payload.background.mimeType || (payload.background.type === 'video' ? 'video/mp4' : 'image/*');
+      const blob = new Blob([bytes], { type: mime });
+      try { blob.name = payload.background.name || 'custom-background.bin'; } catch (_) {}
+      await saveBackgroundToDB(payload.background.type === 'video' ? 'video' : 'image', blob);
+      localStorage.removeItem('glasstrackBackgroundRemovedByUser');
+      localStorage.setItem('glasstrackB31BackgroundMode', 'stored');
+      if (typeof selectBgMode !== 'undefined' && selectBgMode) selectBgMode.value = 'stored';
+      if (typeof loadStoredBackground === 'function') loadStoredBackground();
+      restoredBackground = true;
+    }
+  }
+
+  if (payload.preferences && typeof payload.preferences === 'object') {
+    // B74 formato: global contiene preferencias compartidas y profile solo los ajustes
+    // del perfil que originó el respaldo. Se conserva compatibilidad con formatos planos.
+    const preferencePayload = payload.preferences.global || payload.preferences;
+    Object.entries(preferencePayload).forEach(([key, value]) => {
+      if (key === 'profile' || !isSafeBackupPreferenceKey(key) || value === null || value === undefined) return;
+      try { localStorage.setItem(key, String(value)); } catch (_) {}
+    });
+    if (payload.preferences.profile && typeof payload.preferences.profile === 'object') {
+      Object.entries(payload.preferences.profile).forEach(([suffix, value]) => {
+        if (!isSafeBackupPreferenceKey(suffix) || PROFILE_SCOPED_KEYS.includes(suffix) || value === null || value === undefined) return;
+        try { localStorage.setItem(profileStorageKey(suffix, activeProfileId), String(value)); } catch (_) {}
+      });
+    }
+  }
+  if (importedCount > 0) {
+    localStorage.setItem('glasstrack_library_had_songs_v1', 'true');
+    // Importar o fusionar un respaldo no autoriza a rebajar el último recuento fiable.
+    await refreshLibraryCountHint(activeProfileId);
+  }
   await new Promise(resolve => setTimeout(resolve, 50));
-  loadStoredSongs();
-  showToast(`Importación completada: ${importedCount} canción(es).`, 'info', 2200);
+  const reloadSucceeded = await loadStoredSongs();
+  if (importedCount > 0 && reloadSucceeded) {
+    try {
+      localStorage.removeItem(GLASSTRACK_LIBRARY_SAFETY_WARNING_KEY);
+      localStorage.removeItem(GLASSTRACK_LIBRARY_SAFETY_WARNING_TYPE_KEY);
+    } catch (_) {}
+    hideLibrarySafetyBanner();
+  }
+  markAutoBackupDirty('importación/restauración');
+  showToast(`Importación completada: ${importedCount} canción(es)${restoredBackground ? ' y fondo personalizado' : ''}.`, 'success', 3500);
+  if (payload.background?.present && !restoredBackground) {
+    showToast('Este respaldo no incluye el archivo binario del fondo (por ejemplo, si se exportó como JSON). El fondo actual no se ha eliminado.', 'warning', 6500);
+  }
 }
 
 if (document.getElementById('btn-export-json')) document.getElementById('btn-export-json').addEventListener('click', exportLibraryJson);
@@ -3221,20 +4749,33 @@ function saveSongToDB(songObj) {
   return new Promise((resolve, reject) => {
     if (!db || !songObj) { reject(new Error('El almacenamiento de Glasstrack todavía no está listo.')); return; }
     if (!songObj.accountId) songObj.accountId = activeProfileId;
+    ensureSongIdentityFields(songObj, songObj.fileBlob);
 
     let generatedId = null;
     let settled = false;
     let tx;
     try {
-      tx = db.transaction(['songs'], 'readwrite');
+      const stores = ['songs'];
+      if (db.objectStoreNames.contains(SONG_PROFILES_STORE)) stores.push(SONG_PROFILES_STORE);
+      tx = db.transaction(stores, 'readwrite');
       const req = tx.objectStore('songs').add(songObj);
-      req.onsuccess = event => { generatedId = event.target.result; };
+      req.onsuccess = event => {
+        generatedId = event.target.result;
+        songObj.id = generatedId;
+        if (stores.includes(SONG_PROFILES_STORE)) putSongProfileInStore(tx.objectStore(SONG_PROFILES_STORE), songObj, { lastSongId: generatedId, archived: false });
+      };
       req.onerror = () => { /* El rechazo de la transacción incluye, por ejemplo, cuota agotada. */ };
       tx.oncomplete = () => {
         if (settled) return;
         settled = true;
         if (generatedId !== null && generatedId !== undefined) songObj.id = generatedId;
-        try { localStorage.setItem('glasstrack_library_had_songs_v1', 'true'); } catch (_) {}
+        try {
+          localStorage.setItem('glasstrack_library_had_songs_v1', 'true');
+          localStorage.setItem(profileHadSongsKey(songObj.accountId || activeProfileId), 'true');
+          localStorage.removeItem(profileEmptyConfirmedKey(songObj.accountId || activeProfileId));
+          localStorage.removeItem('glasstrack_library_empty_confirmed_v1');
+        } catch (_) {}
+        markAutoBackupDirty('canción añadida');
         resolve(songObj.id);
       };
       tx.onerror = () => {
@@ -3256,14 +4797,28 @@ function saveSongToDB(songObj) {
 }
 
 function updateSongInDB(songObj) {
-  if (!db || !songObj || songObj.id === undefined) return;
-  if (!songObj.accountId) songObj.accountId = activeProfileId;
-  try {
-    const tx = db.transaction(['songs'], 'readwrite');
-    tx.objectStore('songs').put(songObj);
-    tx.onerror = () => console.warn('No se pudieron guardar los cambios de la canción:', tx.error);
-    tx.onabort = () => console.warn('Se canceló la actualización de la canción:', tx.error);
-  } catch (error) { console.warn('No se pudo iniciar la actualización de la canción:', error); }
+  if (!songObj) return Promise.resolve(false);
+  if (!songObj.accountId) songObj.accountId = activeProfileId || GLASSTRACK_GUEST_ID;
+  ensureSongIdentityFields(songObj, songObj.fileBlob);
+  // Escribir primero la ficha secundaria incluso si MusicPlayerDB ya no puede abrirse.
+  const vaultSaved = persistSongProfileVaultRecord(buildSongProfileRecord(songObj, { lastSongId: songObj.id ?? null, archived: false }));
+  if (!db || songObj.id === undefined || songObj.id === null) return Promise.resolve(vaultSaved);
+  return new Promise(resolve => {
+    try {
+      const stores = ['songs'];
+      if (db.objectStoreNames.contains(SONG_PROFILES_STORE)) stores.push(SONG_PROFILES_STORE);
+      const tx = db.transaction(stores, 'readwrite');
+      tx.objectStore('songs').put(songObj);
+      if (stores.includes(SONG_PROFILES_STORE)) putSongProfileInStore(tx.objectStore(SONG_PROFILES_STORE), songObj, { lastSongId: songObj.id, archived: false });
+      tx.oncomplete = () => {
+        markAutoBackupDirty('metadatos/datos de canción');
+        try { document.dispatchEvent(new CustomEvent('glasstrack:song-updated', { detail: { song: songObj } })); } catch (_) {}
+        resolve(true);
+      };
+      tx.onerror = () => { console.warn('No se pudieron guardar los cambios de la canción:', tx.error); resolve(vaultSaved); };
+      tx.onabort = () => { console.warn('Se canceló la actualización de la canción:', tx.error); resolve(vaultSaved); };
+    } catch (error) { console.warn('No se pudo iniciar la actualización de la canción:', error); resolve(vaultSaved); }
+  });
 }
 
 function clearCurrentTrackUI() {
@@ -3276,6 +4831,82 @@ function clearCurrentTrackUI() {
   if (currentTimeEl) currentTimeEl.textContent = '0:00';
   if (durationEl) durationEl.textContent = '0:00';
 }
+
+const GLASSTRACK_LIBRARY_SAFETY_WARNING_TYPE_KEY = 'glasstrack_library_safety_warning_type_v1';
+function classifyLibrarySafetyWarning(message) {
+  const value = String(message || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
+  if (/fondo|background|imagen personalizada|video personalizado/.test(value)) return 'background';
+  if (/biblioteca|cancion|canciones|indexeddb|perfil|respaldo|copia|datos de canciones/.test(value)) return 'library';
+  return 'general';
+}
+function setLibrarySafetyBanner(message) {
+  const banner = document.getElementById('library-safety-banner');
+  const text = document.getElementById('library-safety-message');
+  let safeMessage = message || 'La biblioteca aparece vacía, aunque antes contenía canciones.';
+  if (location.protocol === 'file:' && /biblioteca|cancion|indexeddb/i.test(safeMessage) && !/fondo|background/i.test(safeMessage) && !/misma carpeta|file:\/\//i.test(safeMessage)) {
+    safeMessage += ' Nota: estás abriendo Glasstrack como archivo local. Para conservar el mismo almacenamiento, actualiza los tres archivos dentro de la misma carpeta y abre siempre esa misma ubicación; probar una copia desde otra carpeta puede mostrar otra base local.';
+  }
+  try {
+    localStorage.setItem(GLASSTRACK_LIBRARY_SAFETY_WARNING_KEY, safeMessage);
+    localStorage.setItem(GLASSTRACK_LIBRARY_SAFETY_WARNING_TYPE_KEY, classifyLibrarySafetyWarning(safeMessage));
+  } catch (_) {}
+  if (!banner || !text) return;
+  // Quitar el aviso del panel de biblioteca evita que un contenedor con overflow lo recorte.
+  if (banner.parentElement !== document.body) document.body.appendChild(banner);
+  text.textContent = safeMessage;
+  banner.classList.remove('hidden');
+  banner.dataset.active = 'true';
+  document.body.classList.add('library-safety-modal-open');
+}
+function clearResolvedLibrarySafetyWarning() {
+  try {
+    const warning = localStorage.getItem(GLASSTRACK_LIBRARY_SAFETY_WARNING_KEY);
+    const kind = localStorage.getItem(GLASSTRACK_LIBRARY_SAFETY_WARNING_TYPE_KEY) || classifyLibrarySafetyWarning(warning);
+    if (warning && kind === 'library') {
+      localStorage.removeItem(GLASSTRACK_LIBRARY_SAFETY_WARNING_KEY);
+      localStorage.removeItem(GLASSTRACK_LIBRARY_SAFETY_WARNING_TYPE_KEY);
+      hideLibrarySafetyBanner();
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+function hideLibrarySafetyBanner() {
+  const banner = document.getElementById('library-safety-banner');
+  if (banner) {
+    banner.classList.add('hidden');
+    delete banner.dataset.active;
+  }
+  document.body.classList.remove('library-safety-modal-open');
+}
+
+(function bindLibrarySafetyBanner() {
+  const retry = document.getElementById('btn-library-retry-read');
+  const dismiss = document.getElementById('btn-library-dismiss-warning');
+  const restore = document.getElementById('btn-library-restore-backup');
+  if (retry) retry.addEventListener('click', () => {
+    retry.disabled = true;
+    retry.textContent = 'Comprobando…';
+    Promise.resolve(loadStoredSongs()).finally(() => {
+      retry.disabled = false;
+      retry.textContent = 'Volver a comprobar';
+    });
+  });
+  if (restore) restore.addEventListener('click', () => {
+    const input = document.getElementById('input-import-json');
+    if (!input) { showToast('No se encontró el selector de respaldos. Usa la sección Gestión de datos y biblioteca.', 'error', 5000); return; }
+    input.click();
+  });
+  if (dismiss) dismiss.addEventListener('click', () => {
+    try {
+      localStorage.removeItem(GLASSTRACK_LIBRARY_SAFETY_WARNING_KEY);
+      localStorage.removeItem(GLASSTRACK_LIBRARY_SAFETY_WARNING_TYPE_KEY);
+    } catch (_) {}
+    hideLibrarySafetyBanner();
+  });
+  // La alerta guardada se restaura después de completar la lectura de IndexedDB,
+  // para no mostrar falsos avisos mientras el almacenamiento aún está abriéndose.
+})();
 
 function loadStoredSongs() {
   if (!db || !db.objectStoreNames.contains('songs')) {
@@ -3317,7 +4948,7 @@ function loadStoredSongs() {
     tx.onerror = () => showReadError(tx.error);
     tx.onabort = () => showReadError(tx.error || new Error('Lectura de biblioteca abortada'));
 
-    request.onsuccess = () => {
+    request.onsuccess = async () => {
       if (settled) return;
       if (generation !== libraryLoadGeneration || requestedProfileId !== activeProfileId) {
         settle(false);
@@ -3326,39 +4957,73 @@ function loadStoredSongs() {
 
       const storedSongs = Array.isArray(request.result) ? request.result : [];
       const targetProfile = requestedProfileId;
-      const rawAccounts = localStorage.getItem(GLASSTRACK_ACCOUNTS_KEY);
-      const accounts = parseStoredAccounts();
+      if (storedSongs.length > 0) {
+        librarySuspectedMissingAudio = false;
+        cancelPendingLibraryEmptyWarning();
+        // Puede haber canciones en otro perfil; mientras exista audio en la base no se
+        // debe mostrar el modal de biblioteca vacía ni revivir un aviso antiguo.
+        clearResolvedLibrarySafetyWarning();
+      }
+      let savedTrackProfiles = [];
+      try { savedTrackProfiles = await readAllSongProfilesFromDatabase(); } catch (profileReadError) { console.warn('No se pudieron consultar los puntos de datos de canciones:', profileReadError); }
+      const countHintRawAtRead = localStorage.getItem(libraryCountStorageKey(targetProfile));
+      const countHintAtRead = countHintRawAtRead === null ? null : Math.max(0, Number(countHintRawAtRead) || 0);
+      const globalLibraryHistory = localStorage.getItem('glasstrack_library_had_songs_v1') === 'true';
+      const profileHadSongs = localStorage.getItem(profileHadSongsKey(targetProfile)) === 'true';
+      const profileEmptyConfirmed = localStorage.getItem(profileEmptyConfirmedKey(targetProfile)) === 'true';
+      const legacyEmptyConfirmed = localStorage.getItem('glasstrack_library_empty_confirmed_v1') === 'true';
+      const legacyGuestHistoryFallback = String(targetProfile) === GLASSTRACK_GUEST_ID && countHintRawAtRead === null && globalLibraryHistory && !legacyEmptyConfirmed;
+      const activeUnarchivedProfiles = savedTrackProfiles.filter(profile => String(profile.accountId || GLASSTRACK_GUEST_ID) === String(targetProfile) && !profile.archived);
+      const emptyStoreLooksUnexpected = storedSongs.length === 0 && (
+        countHintAtRead > 0 || (!profileEmptyConfirmed && profileHadSongs) || activeUnarchivedProfiles.length > 0 || (!legacyEmptyConfirmed && legacyGuestHistoryFallback)
+      );
+      if (emptyStoreLooksUnexpected) {
+        // Una lectura vacía no es prueba suficiente de que el usuario borró la biblioteca.
+        // No se ejecuta ninguna escritura/borrado. El aviso queda visible inmediatamente para
+        // evitar que el arranque aparente haber borrado canciones durante la comprobación.
+        librarySuspectedMissingAudio = true;
+        console.warn('B88: IndexedDB devolvió cero canciones pese al historial de biblioteca; no se modificó la tienda y se agenda una comprobación diferida.');
+        setLibrarySafetyBanner('Protección de biblioteca: el almacenamiento aparece vacío, aunque hay registros de que antes había canciones. No se ha ejecutado ningún borrado. Comprueba el perfil activo y vuelve a leer la biblioteca; si abriste otra copia o cambió la dirección de Glasstrack, vuelve a la misma ubicación. No borres los datos del navegador.');
+        if (songList.some(song => (song.accountId || GLASSTRACK_GUEST_ID) === targetProfile)) renderPlaylist();
+        scheduleLibraryEmptyWarningCheck(targetProfile);
+        showToast('La biblioteca aún no se ha podido verificar. No se ha ordenado ningún borrado; revisa el aviso de protección.', 'warning', 6500);
+        settle(false);
+        return;
+      }
+      const accountState = readStoredAccountsState();
+      const accounts = accountState.accounts;
       const knownAccountIds = new Set(accounts.map(account => String(account.id)));
       const mutations = [];
       const claimedIds = new Set();
       const recoveredIds = new Set();
+      const fallbackVisibleIds = new Set();
+      const activeProfileHasStoredSongs = storedSongs.some(song => String(song.accountId || GLASSTRACK_GUEST_ID) === String(targetProfile));
+      const activeProfileExplicitlyEmptied = localStorage.getItem(profileEmptyConfirmedKey(targetProfile)) === 'true'
+        || (String(targetProfile) === GLASSTRACK_GUEST_ID && localStorage.getItem('glasstrack_library_empty_confirmed_v1') === 'true');
+      if (!activeProfileHasStoredSongs && !activeProfileExplicitlyEmptied && storedSongs.length > 0) {
+        // Recuperación universal de visibilidad: si el perfil activo está vacío pero el
+        // dispositivo sí conserva audios, se muestran de forma temporal sin reescribir sus
+        // propietarios. Esto evita confundir una biblioteca de perfil vacía con pérdida real.
+        storedSongs.forEach(song => fallbackVisibleIds.add(String(song.id)));
+      }
+      const queueSongMutation = song => {
+        if (song && !mutations.includes(song)) mutations.push(song);
+      };
 
-      // Si el índice local de cuentas se perdió pero IndexedDB conserva canciones
-      // asociadas a perfiles que ya no existen, las reasignamos al Invitado en vez
-      // de ocultarlas indefinidamente. Solo se hace para perfiles huérfanos.
-      if (targetProfile === GLASSTRACK_GUEST_ID) {
-        const accountIndexIsEmpty = rawAccounts === null || rawAccounts.trim() === '[]';
-        if (accountIndexIsEmpty) {
-          storedSongs.forEach(song => {
-            const owner = song.accountId ? String(song.accountId) : '';
-            if (owner && owner !== GLASSTRACK_GUEST_ID && !knownAccountIds.has(owner)) {
-              song.accountId = GLASSTRACK_GUEST_ID;
-              mutations.push(song);
-              recoveredIds.add(String(song.id));
-            }
-          });
-        } else if (accounts.length > 0) {
-          // También recuperamos registros cuyo perfil ya no existe, sin mezclar canciones
-          // de perfiles que siguen registrados.
-          storedSongs.forEach(song => {
-            const owner = song.accountId ? String(song.accountId) : '';
-            if (owner && owner !== GLASSTRACK_GUEST_ID && !knownAccountIds.has(owner)) {
-              song.accountId = GLASSTRACK_GUEST_ID;
-              mutations.push(song);
-              recoveredIds.add(String(song.id));
-            }
-          });
-        }
+      // Cada canción conserva el nombre original del archivo y una clave de identidad
+      // independiente del título visible. La migración no altera el título mostrado.
+      storedSongs.forEach(song => {
+        if (ensureSongIdentityFields(song)) queueSongMutation(song);
+      });
+
+      // Recuperar siempre las canciones huérfanas al entrar como Invitado. Antes, este
+      // bloque omitía un índice corrupto (por ejemplo, JSON truncado o [null]): accounts
+      // se convertía en [] pero rawAccounts no era null ni "[]", así las canciones quedaban
+      // ocultas sin recuperarse. Solo se reasignan IDs que NO pertenecen a cuentas válidas.
+      // El texto original del índice dañado ya quedó preservado por readStoredAccountsState().
+      if (targetProfile === GLASSTRACK_GUEST_ID && !accountState.unavailable) {
+        const orphanedIds = recoverOrphanedSongsToGuest(storedSongs, knownAccountIds, queueSongMutation);
+        orphanedIds.forEach(id => recoveredIds.add(id));
       }
 
       // La primera cuenta activa hereda registros antiguos sin perfil. Se muestran
@@ -3367,7 +5032,7 @@ function loadStoredSongs() {
         storedSongs.forEach(song => {
           if (!song.accountId) {
             song.accountId = targetProfile;
-            mutations.push(song);
+            queueSongMutation(song);
             claimedIds.add(String(song.id));
           }
         });
@@ -3386,10 +5051,13 @@ function loadStoredSongs() {
         } else if (recoveredIds.size > 0) {
           showToast(`Se recuperaron ${recoveredIds.size} canción(es) que estaban asociadas a perfiles que ya no existen.`, 'success', 4500);
         }
+        if (!writeError && fallbackVisibleIds.size > 0) {
+          showToast(`El perfil actual estaba vacío. Se muestran ${fallbackVisibleIds.size} canción(es) guardadas en el dispositivo, sin cambiar su propietario original.`, 'info', 6500);
+        }
 
         const visible = storedSongs.filter(song => {
-          const owner = song.accountId || GLASSTRACK_GUEST_ID;
-          return owner === targetProfile || claimedIds.has(String(song.id)) || recoveredIds.has(String(song.id));
+          const owner = String(song.accountId || GLASSTRACK_GUEST_ID);
+          return owner === String(targetProfile) || claimedIds.has(String(song.id)) || recoveredIds.has(String(song.id)) || fallbackVisibleIds.has(String(song.id));
         });
 
         songList = visible.map(song => {
@@ -3401,8 +5069,16 @@ function loadStoredSongs() {
           return { ...song, url: safeUrl };
         });
 
-        if (storedSongs.length > 0) {
-          try { localStorage.setItem('glasstrack_library_had_songs_v1', 'true'); } catch (_) {}
+        if (songList.length > 0) {
+          try {
+            localStorage.setItem('glasstrack_library_had_songs_v1', 'true');
+            // No atribuir al perfil actual un recuento que solo se muestra como recuperación
+            // temporal desde Invitado/perfiles huérfanos.
+            if (fallbackVisibleIds.size === 0) {
+              localStorage.setItem(profileHadSongsKey(targetProfile), 'true');
+              localStorage.removeItem(profileEmptyConfirmedKey(targetProfile));
+            }
+          } catch (_) {}
         }
         ensureGlasstrackInitialized();
         renderPlaylist();
@@ -3411,12 +5087,23 @@ function loadStoredSongs() {
         const previousCountRaw = localStorage.getItem(countKey);
         const previousCount = previousCountRaw === null ? null : Math.max(0, Number(previousCountRaw) || 0);
         if (songList.length > 0) {
-          if (previousCount !== null && songList.length < previousCount) {
-            // No reducimos automáticamente el último inventario conocido: podría tratarse
-            // de una carga incompleta o de un perfil/origen cambiado entre actualizaciones.
-            showToast(`Aviso de biblioteca: ahora se encontraron ${songList.length} canción(es), pero el último recuento registrado era ${previousCount}. No hemos sobrescrito el recuento anterior; revisa el perfil y la carpeta antes de seguir modificando datos.`, 'warning', 8500);
+          if (fallbackVisibleIds.size > 0) {
+            // No sobrescribir el contador del perfil: estas canciones siguen guardadas
+            // bajo su dueño original y solo se exponen como recuperación de visibilidad.
+            clearResolvedLibrarySafetyWarning();
           } else {
-            saveLibraryCountHint(targetProfile, songList.length);
+            const belowStoredCount = previousCount !== null && songList.length < previousCount;
+            const moreActiveProfilesThanAudio = activeUnarchivedProfiles.length > songList.length;
+            if (belowStoredCount || moreActiveProfilesThanAudio) {
+              // Una cantidad menor puede indicar una pérdida parcial o registros archivados,
+              // pero NO significa que la biblioteca esté vacía. Mantener el recuento histórico.
+              const expected = Math.max(previousCount || 0, activeUnarchivedProfiles.length);
+              console.warn(`B87: hay ${songList.length} canción(es) disponibles; el último recuento de referencia es ${expected}. No se muestra el aviso de biblioteca vacía porque todavía hay audio.`);
+              clearResolvedLibrarySafetyWarning();
+            } else {
+              saveLibraryCountHint(targetProfile, songList.length);
+              clearResolvedLibrarySafetyWarning();
+            }
           }
           const firstVisibleIndex = songList.findIndex(song => song && !song.isHidden);
           if (firstVisibleIndex >= 0) loadSong(firstVisibleIndex, false);
@@ -3428,13 +5115,23 @@ function loadStoredSongs() {
             showToast(`Hay ${otherProfileCount} canción(es) guardada(s) en otro perfil. No se han borrado: cambia a la cuenta donde se guardaron.`, 'info', 6500);
           }
 
-          const previouslyHadSongs = previousCount !== null
-            ? previousCount > 0
-            : localStorage.getItem('glasstrack_library_had_songs_v1') === 'true';
-          if (storedSongs.length === 0 && previouslyHadSongs) {
-            // No sobrescribir el último recuento conocido: podría ser un origen distinto,
-            // una base temporalmente vacía o una pérdida real. En ningún caso borrar más datos.
-            showToast('La biblioteca aparece vacía, aunque antes tenía canciones. Glasstrack no ha borrado registros en esta lectura. Mantén abierta esta misma carpeta/origen, cierra otras pestañas y vuelve a cargar antes de restablecer nada.', 'warning', 8500);
+          const globalHadSongs = localStorage.getItem('glasstrack_library_had_songs_v1') === 'true';
+          const profileHadSongs = localStorage.getItem(profileHadSongsKey(targetProfile)) === 'true';
+          const profileEmptyConfirmed = localStorage.getItem(profileEmptyConfirmedKey(targetProfile)) === 'true';
+          const previouslyHadSongs = (previousCount !== null && previousCount > 0)
+            || profileHadSongs
+            || (String(targetProfile) === GLASSTRACK_GUEST_ID && globalHadSongs);
+          const missingActiveTrackProfiles = activeUnarchivedProfiles.length > 0;
+          const legacyEmptyWasConfirmed = String(targetProfile) === GLASSTRACK_GUEST_ID
+            && localStorage.getItem('glasstrack_library_empty_confirmed_v1') === 'true';
+          if (storedSongs.length === 0 && !profileEmptyConfirmed && !legacyEmptyWasConfirmed
+              && (previouslyHadSongs || missingActiveTrackProfiles)) {
+            // Esperar 30 segundos y comprobar directamente la tienda de audio evita alertas
+            // durante el arranque, lecturas transitorias y cambios de perfil.
+            scheduleLibraryEmptyWarningCheck(targetProfile);
+          } else if (storedSongs.length === 0) {
+            cancelPendingLibraryEmptyWarning();
+            clearResolvedLibrarySafetyWarning();
           }
         }
         settle(true);
@@ -3447,11 +5144,17 @@ function loadStoredSongs() {
 
       let writeTx;
       try {
-        writeTx = db.transaction(['songs'], 'readwrite');
+        const storesToWrite = ['songs'];
+        if (db.objectStoreNames.contains(SONG_PROFILES_STORE)) storesToWrite.push(SONG_PROFILES_STORE);
+        writeTx = db.transaction(storesToWrite, 'readwrite');
         const store = writeTx.objectStore('songs');
-        mutations.forEach(song => store.put(song));
+        const profileStore = storesToWrite.includes(SONG_PROFILES_STORE) ? writeTx.objectStore(SONG_PROFILES_STORE) : null;
+        mutations.forEach(song => {
+          store.put(song);
+          if (profileStore) putSongProfileInStore(profileStore, song);
+        });
         writeTx.oncomplete = () => finalize(null);
-        writeTx.onerror = () => finalize(writeTx.error || new Error('No se pudieron guardar los propietarios de las canciones'));
+        writeTx.onerror = () => finalize(writeTx.error || new Error('No se pudieron guardar los propietarios/identidades de las canciones'));
         writeTx.onabort = () => finalize(writeTx.error || new Error('Se abortó la actualización de la biblioteca'));
       } catch (error) {
         finalize(error);
@@ -3474,6 +5177,7 @@ async function switchActiveProfile(profileId, options = {}) {
   localStorage.setItem(GLASSTRACK_SESSION_KEY, accountSessionActive ? '1' : '0');
   loadProfileScopedState(activeProfileId);
   loadStoredSongs();
+  markAutoBackupDirty('cambio de perfil');
   renderPlaylist();
   refreshAccountStatus?.();
   document.dispatchEvent(new CustomEvent('glasstrack:profile-switched', { detail: { profileId: activeProfileId } }));
@@ -3483,94 +5187,249 @@ async function switchActiveProfile(profileId, options = {}) {
   }
 }
 
-function handleFiles(files) {
-  Array.from(files || []).forEach((file) => {
-    if (!file) return;
+function bytesToDataUrl(bytes, mime = 'image/jpeg') {
+  const input = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < input.length; offset += chunkSize) {
+    binary += String.fromCharCode(...input.subarray(offset, Math.min(offset + chunkSize, input.length)));
+  }
+  return `data:${mime};base64,${window.btoa(binary)}`;
+}
 
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error || new Error('No se pudo leer la imagen incrustada'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function optimizeEmbeddedArtwork(picture, maxSide = 640) {
+  const raw = picture?.data;
+  if (!raw || !raw.length) return '';
+  const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+  let mime = String(picture.format || '').toLowerCase();
+  if (!mime.startsWith('image/')) mime = 'image/jpeg';
+  const originalBlob = new Blob([bytes], { type: mime });
+  let objectUrl = '';
+  let bitmap = null;
+  let image = null;
+  try {
+    if (typeof createImageBitmap === 'function') {
+      try { bitmap = await createImageBitmap(originalBlob); } catch (_) { bitmap = null; }
+    }
+    if (!bitmap) {
+      objectUrl = URL.createObjectURL(originalBlob);
+      image = await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('No se pudo decodificar la carátula incrustada'));
+        img.src = objectUrl;
+      });
+    }
+    const width = Number(bitmap?.width || image?.naturalWidth || image?.width || 0);
+    const height = Number(bitmap?.height || image?.naturalHeight || image?.height || 0);
+    if (!width || !height) return bytesToDataUrl(bytes, mime);
+    const scale = Math.min(1, maxSide / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) return bytesToDataUrl(bytes, mime);
+    ctx.fillStyle = '#101116';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap || image, 0, 0, canvas.width, canvas.height);
+    const optimizedBlob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.84));
+    if (!optimizedBlob) return bytesToDataUrl(bytes, mime);
+    // Conservar la imagen original solo si la versión optimizada no logra reducirla.
+    if (optimizedBlob.size >= originalBlob.size && originalBlob.size < 450 * 1024) return bytesToDataUrl(bytes, mime);
+    return await blobToDataUrl(optimizedBlob);
+  } catch (error) {
+    console.warn('No se pudo optimizar la carátula incrustada; se conservará el original:', error);
+    try { return bytesToDataUrl(bytes, mime); } catch (_) { return ''; }
+  } finally {
+    try { bitmap?.close?.(); } catch (_) {}
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
+function readEmbeddedAudioTags(file) {
+  return new Promise(resolve => {
+    if (!window.jsmediatags || !file) { resolve(null); return; }
+    try {
+      window.jsmediatags.read(file, {
+        onSuccess: result => resolve(result?.tags || null),
+        onError: () => resolve(null)
+      });
+    } catch (_) { resolve(null); }
+  });
+}
+
+let glasstrackBulkImportActive = false;
+let glasstrackImportQueue = Promise.resolve();
+async function processFilesInOrderCore(files) {
+  const queue = Array.from(files || []).filter(Boolean);
+  const visibleSongsAtStart = songList.length;
+  let imported = 0;
+  let failed = 0;
+  for (const file of queue) {
     const mime = String(file.type || '').toLowerCase();
     const name = String(file.name || '').toLowerCase();
     const isImage = mime.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(name);
     const isAudio = mime.startsWith('audio/') || /\.(mp3|wav|flac|ogg|m4a|aac|opus)$/i.test(name);
 
-    // Las imágenes nunca pasan por el pipeline de audio.
+    // Las imágenes seleccionadas siguen siendo fondos, nunca archivos de audio.
     if (isImage) {
       if (bgCustomImage && bgVideo) {
-        localStorage.removeItem(BG_REMOVED_FLAG);
-        localStorage.setItem('glasstrackB31BackgroundMode', 'stored');
-        if (selectBgMode) selectBgMode.value = 'stored';
         const objectUrl = URL.createObjectURL(file);
         bgCustomImage.style.backgroundImage = `url("${objectUrl}")`;
         bgCustomImage.style.display = 'block';
         bgVideo.classList.add('bg-video-hidden');
-
-        saveBackgroundToDB('image', file);
-
-        // No tocar audio, currentTime ni songList.
-        showToast('Imagen aplicada como fondo sin detener la música.', 'info');
+        try {
+          await saveBackgroundToDB('image', file);
+          localStorage.setItem('glasstrackB31BackgroundMode', 'stored');
+          if (selectBgMode) selectBgMode.value = 'stored';
+          showToast('Imagen aplicada y guardada correctamente.', 'success', 2200);
+        } catch (error) {
+          console.error('No se pudo persistir la imagen de fondo:', error);
+          showToast('La imagen se ve temporalmente, pero no se pudo guardar. No cierres Glasstrack hasta guardar una copia o intenta de nuevo.', 'error', 7500);
+        }
       }
-      return;
+      continue;
     }
+    if (!isAudio) continue;
 
-    // Solo archivos de audio soportados llegan a la biblioteca.
-    if (!isAudio) {
-      return;
-    }
-
+    const sourceFilenameTitle = file.name.replace(/\.[^/.]+$/, '');
+    const defaultCover = 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=500&q=80';
     const songObj = {
-      title: file.name.replace(/\.[^/.]+$/, ''),
+      addedAt: Date.now(),
+      title: sourceFilenameTitle,
       artist: 'Artista Desconocido',
-      cover: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=500&q=80',
+      cover: defaultCover,
+      originalCover: defaultCover,
+      coverSourceKnown: false,
+      embeddedCoverFound: false,
+      metadata: {},
       lyrics: 'No hay letra cargada.',
       isFav: false,
       isHidden: false,
       fileBlob: file,
+      originalFileName: file.name,
+      sourceFileName: file.name,
+      sourceTitle: sourceFilenameTitle,
+      sourceArtist: '',
       accountId: activeProfileId
     };
+    ensureSongIdentityFields(songObj, file);
 
-    if (window.jsmediatags) {
-      window.jsmediatags.read(file, {
-        onSuccess: function(tag) {
-          const tags = tag.tags;
-          if (tags.title) songObj.title = tags.title;
-          if (tags.artist) songObj.artist = tags.artist;
-          if (tags.picture) {
-            const { data, format } = tags.picture;
-            let base64String = '';
-            for (let i = 0; i < data.length; i++) base64String += String.fromCharCode(data[i]);
-            songObj.cover = `data:${format};base64,${window.btoa(base64String)}`;
-          }
-          processAndSave(songObj);
-        },
-        onError: function() { processAndSave(songObj); }
-      });
-    } else {
-      processAndSave(songObj);
+    const tags = await readEmbeddedAudioTags(file);
+    if (tags) {
+      const readableMetadata = typeof extractReadableTags === 'function' ? extractReadableTags(tags) : {};
+      songObj.metadata = readableMetadata;
+      if (tags.title && String(tags.title).trim()) {
+        songObj.title = String(tags.title).trim();
+        songObj.sourceTitle = songObj.title;
+        songObj.originalTitle = songObj.title;
+      }
+      if (tags.artist && String(tags.artist).trim()) {
+        songObj.artist = String(tags.artist).trim();
+        songObj.sourceArtist = songObj.artist;
+        songObj.originalArtist = songObj.artist;
+      }
+      if (tags.picture?.data?.length) {
+        const artwork = await optimizeEmbeddedArtwork(tags.picture);
+        if (artwork) {
+          songObj.cover = artwork;
+          songObj.originalCover = artwork;
+          songObj.coverSourceKnown = true;
+          songObj.embeddedCoverFound = true;
+        }
+      }
     }
-  });
+    songObj.identityKey = `file:${songObj.filenameIdentityKey || songFilenameIdentity(songObj.originalFileName)}|title:${normalizeSongIdentityPart(songObj.sourceTitle)}|artist:${normalizeSongIdentityPart(songObj.sourceArtist)}`;
+    const saved = await processAndSave(songObj, { deferRender: true, deferInitialLoad: true });
+    if (saved) imported++;
+    else failed++;
+  }
+  if (imported > 0) {
+    renderPlaylist();
+    if (visibleSongsAtStart === 0) {
+      const firstVisibleIndex = songList.findIndex(song => song && !song.isHidden);
+      if (firstVisibleIndex >= 0) loadSong(firstVisibleIndex, false);
+    }
+    refreshLibraryCountHint(activeProfileId).catch(() => {});
+    showToast(imported === 1 ? 'Canción importada y guardada.' : `${imported} canciones importadas y guardadas en orden.${failed ? ` ${failed} archivo(s) no se guardaron.` : ''}`, failed ? 'warning' : 'success', 4200);
+  } else if (failed > 0) {
+    renderPlaylist();
+    showToast('No se pudieron guardar los archivos seleccionados. La biblioteca guardada no se ha vaciado.', 'warning', 4200);
+  }
 }
 
-async function processAndSave(songObj) {
+async function processFilesInOrder(files) {
+  const queue = Array.from(files || []).filter(Boolean);
+  if (!queue.length) return;
+  glasstrackBulkImportActive = true;
+  try {
+    await processFilesInOrderCore(queue);
+  } finally {
+    glasstrackBulkImportActive = false;
+    // Solo después del lote puede crearse el siguiente punto de recuperación completo.
+    markAutoBackupDirty('lote de importación finalizado');
+  }
+}
+
+function handleFiles(files) {
+  const batch = Array.from(files || []);
+  if (!batch.length) return glasstrackImportQueue;
+  // Una sola cola evita decodificar muchas carátulas a la vez y competir por IndexedDB.
+  glasstrackImportQueue = glasstrackImportQueue
+    .then(() => processFilesInOrder(batch))
+    .catch(error => {
+      console.error('Falló la cola de importación de Glasstrack:', error);
+      showToast('La importación se interrumpió por un error. Las canciones guardadas antes del error se conservaron; vuelve a añadir los archivos pendientes.', 'error', 6500);
+    });
+  return glasstrackImportQueue;
+}
+
+async function processAndSave(songObj, options = {}) {
   try {
     // Reintentar el permiso persistente tras una acción explícita del usuario.
     // No es una copia adicional: ayuda a evitar que el navegador evicte el almacenamiento local.
     retryPersistentStorageAfterUserAction();
     // La canción no se anuncia en la biblioteca hasta que IndexedDB confirme el commit.
+    // La huella usa muestras pequeñas del audio para recuperar perfiles incluso si el nombre del archivo cambió.
+    await ensureSongAudioFingerprint(songObj);
     const destinationProfileId = songObj.accountId || activeProfileId;
+    const savedProfile = await applySavedSongProfile(songObj).catch(error => {
+      console.warn('No se pudo consultar el punto de datos de esta canción; se usará el archivo importado sin restaurar personalizaciones:', error);
+      return null;
+    });
+    const previousArchivedSongId = savedProfile?.lastSongId;
     await saveSongToDB(songObj);
     songObj.url = URL.createObjectURL(songObj.fileBlob);
+    if (savedProfile && previousArchivedSongId !== null && previousArchivedSongId !== undefined) {
+      remapArchivedSongInPlaylists({ ...savedProfile, lastSongId: previousArchivedSongId }, songObj);
+      showToast(`Se recuperaron los datos guardados de «${songObj.title}» usando su nombre de archivo original.`, 'success', 3500);
+    }
     if (destinationProfileId !== activeProfileId) {
       // La selección de perfil cambió mientras se leían los metadatos del archivo.
       // El registro se conserva en su perfil de origen y no contamina la lista actual.
       loadStoredSongs();
       showToast('La canción se guardó en el perfil que estaba activo al seleccionarla. No se ha perdido; vuelve a ese perfil para verla.', 'info', 5500);
-      return;
+      return true;
     }
     songList.push(songObj);
+    cancelPendingLibraryEmptyWarning();
+    clearResolvedLibrarySafetyWarning();
     saveLibraryCountHint(activeProfileId, songList.length);
-    refreshLibraryCountHint(activeProfileId).catch(() => {});
-    renderPlaylist();
+    if (!options.deferRender) refreshLibraryCountHint(activeProfileId).catch(() => {});
+    if (!options.deferRender) renderPlaylist();
     document.dispatchEvent(new CustomEvent('glasstrack:track-added', { detail: { song: songObj } }));
-    if (songList.length === 1) loadSong(0, false);
+    if (songList.length === 1 && options.deferInitialLoad !== true) loadSong(0, false);
+    return true;
   } catch (error) {
     console.error('Error guardando el archivo de audio:', error);
     const quotaError = error && (error.name === 'QuotaExceededError' || /quota|cuota|space|espacio/i.test(error.message || ''));
@@ -3580,6 +5439,7 @@ async function processAndSave(songObj) {
         : `No se pudo guardar la canción: ${(error && error.message) || 'error de almacenamiento'}. La canción no se añadió.`,
       'error', 5500
     );
+    return false;
   }
 }
 
@@ -3764,6 +5624,16 @@ function loadSong(index, shouldPlay = true) {
     console.warn('Se ignoró la reproducción de una canción oculta:', songList[index].title);
     return false;
   }
+  const vehiclePreviewCommit = !!(vehicleMode?.classList.contains('active') && index === vehicleQueuePreviewTargetIndex && vehicleQueuePreviewSourceIndex === currentIndex && vehicleMode.classList.contains('vehicle-transitioning'));
+  if (vehiclePreviewCommit) {
+    clearVehicleQueuePreview({ keepTarget: true });
+    vehicleQueuePreviewTargetIndex = -1;
+    vehicleQueuePreviewSourceIndex = -1;
+    vehicleMode.classList.remove('vehicle-transitioning');
+    vehicleMode.classList.add('vehicle-transition-entering');
+  } else {
+    clearVehicleQueuePreview();
+  }
   // Si Concluidor tomó los elementos de audio compartidos, invalídalo antes de
   // cargar una selección normal para que ningún fundido suyo vuelva a arrancar.
   if (typeof concludorAudioOwned !== 'undefined' && (concludorAudioOwned || concludorPlaying)) {
@@ -3791,6 +5661,7 @@ function loadSong(index, shouldPlay = true) {
   if (cover) cover.src = song.cover;
   if (playerBgFluid) playerBgFluid.style.backgroundImage = `url(${song.cover})`;
   if (lyricsBg) lyricsBg.style.backgroundImage = `url(${song.cover})`;
+  document.dispatchEvent(new CustomEvent('glasstrack:track-loaded', { detail: { song, index } }));
 
   if (cinemaCover) cinemaCover.src = song.cover;
   if (cinemaTitle) cinemaTitle.textContent = song.title;
@@ -3825,8 +5696,10 @@ function loadSong(index, shouldPlay = true) {
   applyAudioEngineSettings();
   syncMiniPlayer(true);
   syncVehicleMode();
+  if (vehiclePreviewCommit && vehicleMode) window.setTimeout(() => vehicleMode.classList.remove('vehicle-transition-entering'), 430);
   syncMobileNowPlaying();
   renderPlaylist();
+  renderVehicleQueue();
   if (window.glasstrackRhythm && typeof window.glasstrackRhythm.syncSong === 'function') {
     try { window.glasstrackRhythm.syncSong(); } catch (_) {}
   }
@@ -4032,6 +5905,7 @@ function setShuffleEnabled(enabled, persist = true) {
   if (persist) {
     try { localStorage.setItem('glasstrack_shuffle', isShuffle ? 'true' : 'false'); } catch (_) {}
   }
+  if (typeof syncMiniPlayer === 'function') syncMiniPlayer();
 }
 
 function syncLoopButtons() {
@@ -4047,6 +5921,7 @@ function syncLoopButtons() {
     button.dataset.repeatMode = String(loopMode);
   });
   isLoop = loopMode === 2;
+  if (typeof syncMiniPlayer === 'function') syncMiniPlayer();
 }
 
 function advanceLoopMode() {
@@ -4080,6 +5955,19 @@ syncLoopButtons();
       // Conserva la cola independiente de Concluidor; no entra en la navegación normal.
       advanceConcludorChain();
       return;
+    }
+
+    // Si se mostró una previsualización, se reproduce esa misma pista al terminar;
+    // no se sortea otra canción distinta después de enseñar la carátula.
+    if (vehicleMode?.classList.contains('active')) {
+      const queueTarget = vehicleQueuePreviewSourceIndex === currentIndex && vehicleQueuePreviewTargetIndex >= 0
+        ? vehicleQueuePreviewTargetIndex
+        : (vehicleQueuePlanSourceIndex === currentIndex ? vehicleQueuePlannedNextIndex : -1);
+      if (queueTarget >= 0 && songList[queueTarget] && !songList[queueTarget].isHidden && getPlayableTrackIndices().includes(queueTarget)) {
+        loadSong(queueTarget, true);
+        return;
+      }
+      clearVehicleQueuePreview();
     }
 
     const playableIndices = getPlayableTrackIndices();
@@ -4120,6 +6008,7 @@ function syncFavoriteButtons(song = songList[currentIndex]) {
     button.title = isFav ? 'Quitar de Me gusta' : 'Me gusta';
     button.setAttribute('aria-label', button.title);
   });
+  if (typeof syncMiniPlayer === 'function') syncMiniPlayer();
 }
 
 function toggleCurrentFavorite() {
@@ -4225,92 +6114,133 @@ if (btnFullscreen) {
 const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth <= 480;
 document.body.classList.toggle('is-mobile-device', isMobileDevice);
 
+function getMiniPlayerAccentColor() {
+  const styles = getComputedStyle(document.documentElement);
+  return styles.getPropertyValue('--primary-color').trim()
+    || styles.getPropertyValue('--accent-color').trim()
+    || '#d6ad65';
+}
+
 if (btnMiniPlayer) {
   btnMiniPlayer.addEventListener('click', () => {
     playSFX('open');
     if (isMobileDevice) {
-      showToast('El Mini Reproductor es una función de escritorio (abre una ventana aparte) y no está disponible en el navegador de celular. Usa el reproductor principal.', 'error', 5000);
+      showToast('El Mini Reproductor separado está disponible en escritorio. En celular, usa el reproductor principal.', 'info', 4200);
       return;
     }
     if (miniWin && !miniWin.closed) { miniWin.focus(); return; }
-    miniWin = window.open("", "MiniPlayer", "width=300,height=430,resizable=yes");
-    if (!miniWin) return;
-    miniWin.document.title = "Mini Reproductor";
-    const showBgFluid = miniPlayerStyle.bg === 'acrylic';
-
-    miniWin.document.body.innerHTML = `
-      <style>
-        * { box-sizing: border-box; }
-        :root { --mp-bg-color: 18,19,28; --mp-opacity: ${miniPlayerStyle.bg === 'transparent' ? 0 : miniPlayerStyle.opacity}; --mp-scale: ${miniPlayerStyle.scale}; --mp-blur: ${showBgFluid ? '20px' : '0px'}; }
-        html { zoom: var(--mp-scale, 1); }
-        body {
-          background: rgba(var(--mp-bg-color), var(--mp-opacity));
-          backdrop-filter: blur(var(--mp-blur));
-          -webkit-backdrop-filter: blur(var(--mp-blur));
-          color: #fff; font-family: 'Segoe UI', sans-serif; margin: 0; padding: 18px; min-height: 100vh;
-          position: relative; overflow: hidden;
-        }
-        #mini-bg-fluid {
-          position: absolute; top: -50%; left: -50%; width: 200%; height: 200%;
-          background-size: cover; background-position: center;
-          filter: blur(40px) brightness(0.4); z-index: -1;
-          opacity: ${showBgFluid ? 1 : 0};
-        }
-        .mp-topbar { display: flex; gap: 16px; margin-bottom: 14px; }
-        .mp-topbar button { background: none; border: none; color: #8a99ad; font-size: 0.8rem; font-weight: 600; cursor: pointer; padding: 0; }
-        .mp-topbar button:hover { color: #fff; }
-        .mp-cover-wrap { display: flex; justify-content: center; margin-bottom: 14px; }
-        #mini-cover { width: 140px; height: 140px; border-radius: 50%; object-fit: cover; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
-        .mp-info { text-align: center; margin-bottom: 14px; }
-        #mini-title { margin: 0 0 2px 0; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        #mini-artist { margin: 0; font-size: 0.8rem; color: #8a99ad; }
-        .mp-progress-container { background: rgba(255,255,255,0.1); border-radius: 4px; height: 4px; width: 100%; cursor: pointer; }
-        .mp-progress-bar { background: #e8a33d; border-radius: 4px; height: 100%; width: 0%; }
-        .mp-times { display: flex; justify-content: space-between; font-size: 0.7rem; color: #8a99ad; margin: 6px 0 16px 0; }
-        .mp-controls { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-        .mp-controls button { background: none; border: none; color: #d5dae2; cursor: pointer; padding: 4px; display: flex; }
-        .mp-controls button:hover { color: #fff; }
-        .mp-controls button.mp-active { color: #e8a33d; }
-        #mini-play { background: #e8a33d; color: #12131c; border-radius: 50%; width: 40px; height: 40px; align-items: center; justify-content: center; }
-        .mp-volume { display: flex; align-items: center; gap: 8px; color: #8a99ad; }
-        .mp-volume input { flex: 1; accent-color: #e8a33d; }
-      </style>
-      <div id="mini-bg-fluid"></div>
-      <div class="mp-topbar">
-        <button onclick="window.opener.document.getElementById('btn-eq-toggle') && window.opener.document.getElementById('btn-eq-toggle').click()">EQ</button>
-        <button onclick="window.opener.document.getElementById('btn-lyrics-toggle') && window.opener.document.getElementById('btn-lyrics-toggle').click()">Letras</button>
-      </div>
-      <div class="mp-cover-wrap"><img id="mini-cover" src="" alt="Portada"></div>
-      <div class="mp-info">
-        <h4 id="mini-title">-</h4>
-        <p id="mini-artist">-</p>
-      </div>
-      <div class="mp-progress-container" id="mini-progress-container">
-        <div class="mp-progress-bar" id="mini-progress"></div>
-      </div>
-      <div class="mp-times"><span id="mini-current-time">0:00</span><span id="mini-duration">0:00</span></div>
-      <div class="mp-controls">
-        <button id="mini-shuffle" title="Aleatorio"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg></button>
-        <button id="mini-prev" title="Anterior"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
-        <button id="mini-play" title="Reproducir / Pausa"><svg id="mini-play-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
-        <button id="mini-next" title="Siguiente"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
-        <button id="mini-loop" title="Repetir"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></button>
-        <button id="mini-fav" title="Me gusta"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l8.72-8.72 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></button>
-      </div>
-      <div class="mp-volume">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/></svg>
-        <input type="range" id="mini-volume" min="0" max="1" step="0.01" value="1">
-      </div>
-    `;
+    miniWin = window.open('', 'MiniPlayer', 'width=340,height=465,resizable=yes');
+    if (!miniWin) {
+      showToast('Chrome bloqueó la ventana del Mini Reproductor. Permite ventanas emergentes para Glasstrack y vuelve a intentarlo.', 'error', 5200);
+      return;
+    }
 
     const mw = miniWin;
-    const passthrough = (id) => { const el = window.document.getElementById(id); if (el) el.click(); };
+    const showBgFluid = miniPlayerStyle.bg === 'acrylic';
+    const initialAccent = getMiniPlayerAccentColor();
+    mw.document.title = 'Glasstrack · Mini reproductor';
+    mw.document.documentElement.lang = 'es';
+    mw.document.body.innerHTML = `
+      <style>
+        * { box-sizing: border-box; }
+        :root {
+          color-scheme: dark;
+          --mp-bg-color: 18,19,28;
+          --mp-opacity: ${miniPlayerStyle.bg === 'transparent' ? 0 : miniPlayerStyle.opacity};
+          --mp-scale: ${miniPlayerStyle.scale};
+          --mp-blur: ${showBgFluid ? '20px' : '0px'};
+          --mp-accent: ${initialAccent};
+        }
+        html { zoom: var(--mp-scale, 1); min-height: 100%; background: #14151d; }
+        body {
+          background: rgba(var(--mp-bg-color), var(--mp-opacity));
+          backdrop-filter: blur(var(--mp-blur)); -webkit-backdrop-filter: blur(var(--mp-blur));
+          color: #f5f6fb; font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+          margin: 0; padding: 14px; min-height: 100vh; min-height: 100dvh;
+          position: relative; overflow-x: hidden; overflow-y: auto;
+          --mp-muted: rgba(226,231,243,.66);
+        }
+        #mini-bg-fluid {
+          position: fixed; inset: -18%; pointer-events: none; background-size: cover; background-position: center;
+          filter: blur(38px) saturate(1.35) brightness(.36); z-index: 0; opacity: ${showBgFluid ? 1 : 0};
+          transform: scale(1.1);
+        }
+        .mp-shell { position: relative; z-index: 1; width: 100%; max-width: 420px; margin: 0 auto; }
+        .mp-topbar { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; min-width: 0; }
+        .mp-brand { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; }
+        .mp-brand strong { font-size: .72rem; letter-spacing: .12em; color: var(--mp-accent); font-weight: 800; white-space: nowrap; }
+        .mp-brand small { font-size: .65rem; color: var(--mp-muted); }
+        .mp-top-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+        .mp-top-actions button { min-width: 36px; height: 34px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--mp-accent) 38%, rgba(255,255,255,.1)); background: rgba(255,255,255,.055); color: #eef0f8; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background .16s ease, transform .16s ease, border-color .16s ease; }
+        .mp-top-actions button:hover { background: color-mix(in srgb, var(--mp-accent) 20%, rgba(255,255,255,.08)); border-color: var(--mp-accent); transform: translateY(-1px); }
+        #mini-speed { min-width: 48px; padding: 0 9px; font-weight: 750; font-size: .72rem; color: var(--mp-accent); }
+        #mini-window-close { width: 34px; min-width: 34px; padding: 0; }
+        .mp-cover-wrap { display: flex; justify-content: center; align-items: center; margin: 5px 0 13px; }
+        #mini-cover { width: min(39vw, 138px); height: min(39vw, 138px); min-width: 102px; min-height: 102px; border-radius: 50%; object-fit: cover; border: 1px solid color-mix(in srgb, var(--mp-accent) 56%, transparent); box-shadow: 0 10px 30px rgba(0,0,0,.42), 0 0 22px color-mix(in srgb, var(--mp-accent) 19%, transparent); animation: mp-cover-spin 18s linear infinite; animation-play-state: paused; }
+        body.is-playing #mini-cover { animation-play-state: running; }
+        @keyframes mp-cover-spin { to { transform: rotate(360deg); } }
+        .mp-info { text-align: center; margin: 0 auto 14px; min-width: 0; width: 100%; }
+        #mini-title { margin: 0 0 4px; font-size: .98rem; font-weight: 750; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #mini-artist { margin: 0; font-size: .76rem; color: var(--mp-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .mp-progress-container { background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.04); border-radius: 999px; height: 5px; width: 100%; cursor: pointer; overflow: hidden; touch-action: pan-y; }
+        .mp-progress-bar { background: var(--mp-accent); border-radius: inherit; height: 100%; width: 0%; transition: width .12s linear; box-shadow: 0 0 8px color-mix(in srgb, var(--mp-accent) 28%, transparent); }
+        .mp-times { display: flex; justify-content: space-between; gap: 10px; font-size: .67rem; color: var(--mp-muted); margin: 7px 1px 13px; font-variant-numeric: tabular-nums; }
+        .mp-controls { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin: 0 0 15px; }
+        .mp-controls button { flex: 0 1 38px; width: 38px; min-width: 0; height: 38px; border: 1px solid transparent; border-radius: 50%; background: rgba(255,255,255,.045); color: #e3e6ef; cursor: pointer; padding: 0; display: inline-flex; align-items: center; justify-content: center; transition: color .16s ease, background .16s ease, transform .16s ease, border-color .16s ease; }
+        .mp-controls button svg { display: block; flex: 0 0 auto; }
+        .mp-controls button:hover { color: var(--mp-accent); background: rgba(255,255,255,.09); border-color: color-mix(in srgb, var(--mp-accent) 35%, transparent); transform: translateY(-1px); }
+        .mp-controls button.mp-active { color: var(--mp-accent); background: color-mix(in srgb, var(--mp-accent) 13%, transparent); border-color: color-mix(in srgb, var(--mp-accent) 34%, transparent); }
+        .mp-controls button:focus-visible, .mp-top-actions button:focus-visible { outline: 2px solid var(--mp-accent); outline-offset: 2px; }
+        #mini-play { flex: 0 0 46px; width: 46px; height: 46px; color: #11131a; background: var(--mp-accent); border: 0; box-shadow: 0 5px 18px color-mix(in srgb, var(--mp-accent) 26%, transparent); }
+        #mini-play:hover { color: #11131a; filter: brightness(1.08); background: var(--mp-accent); }
+        .mp-volume { display: flex; align-items: center; gap: 9px; color: var(--mp-muted); border: 1px solid rgba(255,255,255,.08); border-radius: 13px; background: rgba(255,255,255,.045); padding: 9px 11px; }
+        .mp-volume svg { flex: 0 0 auto; }
+        .mp-volume input { flex: 1 1 auto; min-width: 0; width: 100%; accent-color: var(--mp-accent); cursor: pointer; }
+        @media (max-height: 450px) { body { padding: 9px; } .mp-cover-wrap { margin: 0 0 7px; } #mini-cover { width: min(30vh, 100px); height: min(30vh, 100px); min-width: 80px; min-height: 80px; } .mp-info { margin-bottom: 8px; } .mp-controls { margin-bottom: 9px; } }
+        @media (prefers-reduced-motion: reduce) { #mini-cover, .mp-controls button, .mp-top-actions button { animation: none !important; transition: none !important; } }
+      </style>
+      <div id="mini-bg-fluid" aria-hidden="true"></div>
+      <main class="mp-shell">
+        <header class="mp-topbar">
+          <div class="mp-brand"><strong>GLASSTRACK</strong><small>Mini reproductor</small></div>
+          <div class="mp-top-actions">
+            <button id="mini-speed" type="button" title="Velocidad real 1x. Pulsar para cambiar" aria-label="Velocidad de reproducción 1x">1x</button>
+            <button id="mini-window-close" type="button" title="Cerrar mini reproductor" aria-label="Cerrar mini reproductor"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+          </div>
+        </header>
+        <div class="mp-cover-wrap"><img id="mini-cover" src="" alt="Carátula de la canción" draggable="false"></div>
+        <div class="mp-info"><h4 id="mini-title">Sin canción cargada</h4><p id="mini-artist">Artista desconocido</p></div>
+        <div class="mp-progress-container" id="mini-progress-container" role="slider" tabindex="0" aria-label="Posición de la canción" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="mp-progress-bar" id="mini-progress"></div></div>
+        <div class="mp-times"><span id="mini-current-time">0:00</span><span id="mini-duration">0:00</span></div>
+        <div class="mp-controls" role="group" aria-label="Controles de reproducción">
+          <button id="mini-shuffle" type="button" title="Aleatorio desactivado" aria-label="Aleatorio desactivado" aria-pressed="false"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg></button>
+          <button id="mini-prev" type="button" title="Anterior" aria-label="Canción anterior"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
+          <button id="mini-play" type="button" title="Reproducir" aria-label="Reproducir"><svg id="mini-play-icon" width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+          <button id="mini-next" type="button" title="Siguiente" aria-label="Siguiente canción"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+          <button id="mini-loop" type="button" title="Repetición desactivada" aria-label="Repetición desactivada" aria-pressed="false"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></button>
+          <button id="mini-fav" type="button" title="Me gusta" aria-label="Me gusta" aria-pressed="false"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l8.72-8.72 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></button>
+        </div>
+        <label class="mp-volume" aria-label="Volumen de reproducción"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><input type="range" id="mini-volume" min="0" max="1" step="0.01" value="1" aria-label="Volumen"></label>
+      </main>
+    `;
+
+    const passthrough = (id) => {
+      try {
+        if (mw.closed || window.closed) return;
+        const el = document.getElementById(id);
+        if (el) el.click();
+      } catch (err) {
+        console.warn('No se pudo enviar el control desde el mini reproductor:', err);
+      }
+    };
     const shuffleBtn = mw.document.getElementById('mini-shuffle');
     const prevMiniBtn = mw.document.getElementById('mini-prev');
     const playMiniBtn = mw.document.getElementById('mini-play');
     const nextMiniBtn = mw.document.getElementById('mini-next');
     const loopMiniBtn = mw.document.getElementById('mini-loop');
     const favMiniBtn = mw.document.getElementById('mini-fav');
+    const speedMiniBtn = mw.document.getElementById('mini-speed');
+    const closeMiniBtn = mw.document.getElementById('mini-window-close');
     const volMiniInput = mw.document.getElementById('mini-volume');
     const progressMiniContainer = mw.document.getElementById('mini-progress-container');
 
@@ -4320,33 +6250,100 @@ if (btnMiniPlayer) {
     if (nextMiniBtn) nextMiniBtn.addEventListener('click', () => passthrough('next'));
     if (loopMiniBtn) loopMiniBtn.addEventListener('click', () => passthrough('loop'));
     if (favMiniBtn) favMiniBtn.addEventListener('click', () => passthrough('btn-fav'));
+    if (speedMiniBtn) speedMiniBtn.addEventListener('click', () => passthrough('btn-quick-speed'));
+    if (closeMiniBtn) closeMiniBtn.addEventListener('click', () => { try { mw.close(); } catch (_) {} });
     if (volMiniInput) {
       volMiniInput.value = volumeSlider ? volumeSlider.value : 1;
       volMiniInput.addEventListener('input', (e) => {
-        if (volumeSlider) {
-          volumeSlider.value = e.target.value;
-          volumeSlider.dispatchEvent(new Event('input'));
-        }
+        if (!volumeSlider) return;
+        volumeSlider.value = e.currentTarget.value;
+        volumeSlider.dispatchEvent(new Event('input', { bubbles: true }));
+        volumeSlider.dispatchEvent(new Event('change', { bubbles: true }));
       });
     }
     if (progressMiniContainer) {
-      progressMiniContainer.addEventListener('click', (e) => {
-        if (activeAudio && activeAudio.duration) {
-          activeAudio.currentTime = (e.offsetX / progressMiniContainer.clientWidth) * activeAudio.duration;
-        }
+      const seekMiniToPointer = (clientX) => {
+        if (!activeAudio || !Number.isFinite(activeAudio.duration) || activeAudio.duration <= 0) return;
+        const rect = progressMiniContainer.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        try { activeAudio.currentTime = ratio * activeAudio.duration; syncMiniPlayer(); } catch (_) {}
+      };
+      progressMiniContainer.addEventListener('click', (e) => seekMiniToPointer(e.clientX));
+      progressMiniContainer.addEventListener('keydown', (e) => {
+        if (!miniShortcutsEnabled || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+        e.preventDefault();
+        if (!activeAudio || !Number.isFinite(activeAudio.duration) || activeAudio.duration <= 0) return;
+        activeAudio.currentTime = Math.max(0, Math.min(activeAudio.duration, activeAudio.currentTime + (e.key === 'ArrowRight' ? 5 : -5)));
       });
     }
-
-    mw.addEventListener('beforeunload', () => { miniWin = null; });
+    mw.addEventListener('keydown', event => {
+      if (!miniShortcutsEnabled || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target;
+      if (target && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(target.tagName)) return;
+      const key = String(event.key || '').toLowerCase();
+      if (key === ' ') { event.preventDefault(); passthrough('play'); }
+      else if (key === 'n') { event.preventDefault(); passthrough('next'); }
+      else if (key === 'p') { event.preventDefault(); passthrough('prev'); }
+      else if ((key === 'arrowleft' || key === 'arrowright') && target?.id !== 'mini-progress-container') {
+        if (!activeAudio || !Number.isFinite(activeAudio.duration) || activeAudio.duration <= 0) return;
+        event.preventDefault();
+        activeAudio.currentTime = Math.max(0, Math.min(activeAudio.duration, activeAudio.currentTime + (key === 'arrowright' ? 5 : -5)));
+        syncMiniPlayer();
+      }
+    });
+    mw.addEventListener('beforeunload', () => { if (miniWin === mw) miniWin = null; });
     applyMiniPlayerStyle();
     syncMiniPlayer(true);
   });
 }
-
 // ==========================================
 // PERSONALIZACIÓN VISUAL DEL MINI REPRODUCTOR
 // ==========================================
 let miniPlayerStyle = { bg: 'acrylic', opacity: 0.85, scale: 1 };
+const B89_MINI_OPTION_KEYS = {
+  coverSpin: 'glasstrackB89MiniCoverSpin',
+  remainingTime: 'glasstrackB89MiniRemainingTime',
+  shortcuts: 'glasstrackB89MiniShortcuts'
+};
+function b89ReadMiniOption(name, fallback) {
+  try {
+    const value = localStorage.getItem(B89_MINI_OPTION_KEYS[name]);
+    return value === null ? fallback : value === 'true';
+  } catch (_) { return fallback; }
+}
+function b89SaveMiniOption(name, value) {
+  try { localStorage.setItem(B89_MINI_OPTION_KEYS[name], value ? 'true' : 'false'); } catch (_) {}
+}
+let miniCoverSpinEnabled = b89ReadMiniOption('coverSpin', true);
+let miniRemainingTimeEnabled = b89ReadMiniOption('remainingTime', false);
+let miniShortcutsEnabled = b89ReadMiniOption('shortcuts', true);
+function b89SyncMiniOptionInputs() {
+  const coverSpin = document.getElementById('toggle-mini-cover-spin');
+  const remaining = document.getElementById('toggle-mini-remaining-time');
+  const shortcuts = document.getElementById('toggle-mini-shortcuts');
+  if (coverSpin) coverSpin.checked = miniCoverSpinEnabled;
+  if (remaining) remaining.checked = miniRemainingTimeEnabled;
+  if (shortcuts) shortcuts.checked = miniShortcutsEnabled;
+}
+b89SyncMiniOptionInputs();
+[
+  ['toggle-mini-cover-spin', 'coverSpin'],
+  ['toggle-mini-remaining-time', 'remainingTime'],
+  ['toggle-mini-shortcuts', 'shortcuts']
+].forEach(([id, key]) => {
+  const input = document.getElementById(id);
+  if (!input) return;
+  input.checked = key === 'coverSpin' ? miniCoverSpinEnabled : key === 'remainingTime' ? miniRemainingTimeEnabled : miniShortcutsEnabled;
+  input.addEventListener('change', () => {
+    if (key === 'coverSpin') miniCoverSpinEnabled = input.checked;
+    else if (key === 'remainingTime') miniRemainingTimeEnabled = input.checked;
+    else miniShortcutsEnabled = input.checked;
+    b89SaveMiniOption(key, input.checked);
+    syncMiniPlayer();
+    playSFX('click');
+  });
+});
 
 function applyMiniPlayerStyle() {
   if (!miniWin || miniWin.closed) return;
@@ -4354,15 +6351,14 @@ function applyMiniPlayerStyle() {
     const root = miniWin.document.documentElement.style;
     if (miniPlayerStyle.bg === 'black') root.setProperty('--mp-bg-color', '0,0,0');
     else if (miniPlayerStyle.bg === 'white') root.setProperty('--mp-bg-color', '255,255,255');
-    else if (miniPlayerStyle.bg === 'transparent') root.setProperty('--mp-bg-color', '18,19,28');
-    else root.setProperty('--mp-bg-color', '18,19,28'); // acrílico/difuminado
-
+    else root.setProperty('--mp-bg-color', '18,19,28');
     root.setProperty('--mp-opacity', miniPlayerStyle.bg === 'transparent' ? 0 : miniPlayerStyle.opacity);
     root.setProperty('--mp-blur', miniPlayerStyle.bg === 'acrylic' ? '20px' : '0px');
     root.setProperty('--mp-scale', miniPlayerStyle.scale);
+    root.setProperty('--mp-accent', getMiniPlayerAccentColor());
     const miniBgFluid = miniWin.document.getElementById('mini-bg-fluid');
     if (miniBgFluid) miniBgFluid.style.opacity = miniPlayerStyle.bg === 'acrylic' ? '1' : '0';
-  } catch (err) {}
+  } catch (_) {}
 }
 
 document.querySelectorAll('.mp-bg-btn').forEach(btn => {
@@ -4384,31 +6380,114 @@ function syncMiniPlayer(full = false) {
   if (!miniWin || miniWin.closed) return;
   try {
     const doc = miniWin.document;
+    const rootStyle = doc.documentElement.style;
+    rootStyle.setProperty('--mp-accent', getMiniPlayerAccentColor());
+
+    const miniCover = doc.getElementById('mini-cover');
+    const miniTitle = doc.getElementById('mini-title');
+    const miniArtist = doc.getElementById('mini-artist');
+    const miniBgFluid = doc.getElementById('mini-bg-fluid');
     if (full) {
-      const miniCover = doc.getElementById('mini-cover');
-      const miniTitle = doc.getElementById('mini-title');
-      const miniArtist = doc.getElementById('mini-artist');
-      const miniBgFluid = doc.getElementById('mini-bg-fluid');
-      if (miniCover && cover) miniCover.src = cover.src;
-      if (miniTitle && title) miniTitle.textContent = title.textContent;
-      if (miniArtist && artist) miniArtist.textContent = artist.textContent;
-      if (miniBgFluid && cover) miniBgFluid.style.backgroundImage = `url(${cover.src})`;
+      if (miniCover && cover && cover.src) miniCover.src = cover.src;
+      if (miniTitle && title) miniTitle.textContent = title.textContent || 'Sin canción cargada';
+      if (miniArtist && artist) miniArtist.textContent = artist.textContent || 'Artista desconocido';
+      if (miniBgFluid && cover && cover.src) miniBgFluid.style.backgroundImage = `url("${String(cover.src).replace(/"/g, '%22')}")`;
     }
+
+    const playing = !!(activeAudio && !activeAudio.paused && !activeAudio.ended);
+    const animationsEnabled = (!toggleAnimMaster || toggleAnimMaster.checked) && miniCoverSpinEnabled;
+    if (miniCover) miniCover.style.animationName = animationsEnabled ? 'mp-cover-spin' : 'none';
+    doc.body.classList.toggle('is-playing', playing);
+    const miniPlay = doc.getElementById('mini-play');
     const miniPlayIcon = doc.getElementById('mini-play-icon');
     if (miniPlayIcon && playIcon) miniPlayIcon.innerHTML = playIcon.innerHTML;
+    if (miniPlay) {
+      miniPlay.title = playing ? 'Pausar' : 'Reproducir';
+      miniPlay.setAttribute('aria-label', miniPlay.title);
+    }
 
-    if (activeAudio && !isNaN(activeAudio.duration) && activeAudio.duration > 0) {
-      const pct = (activeAudio.currentTime / activeAudio.duration) * 100;
-      const miniProgress = doc.getElementById('mini-progress');
-      const miniCurrentTime = doc.getElementById('mini-current-time');
-      const miniDuration = doc.getElementById('mini-duration');
-            if (miniProgress) miniProgress.style.width = pct + '%';
-      if (miniCurrentTime) miniCurrentTime.textContent = formatTime(activeAudio.currentTime);
-      if (miniDuration) miniDuration.textContent = formatTime(activeAudio.duration);
+    const mainShuffle = document.getElementById('shuffle');
+    const miniShuffle = doc.getElementById('mini-shuffle');
+    if (miniShuffle && mainShuffle) {
+      const on = mainShuffle.classList.contains('active');
+      miniShuffle.classList.toggle('mp-active', on);
+      miniShuffle.setAttribute('aria-pressed', String(on));
+      miniShuffle.title = mainShuffle.title || (on ? 'Aleatorio activado' : 'Aleatorio desactivado');
+      miniShuffle.setAttribute('aria-label', miniShuffle.title);
+    }
+
+    const miniLoop = doc.getElementById('mini-loop');
+    if (miniLoop && loopBtn) {
+      const on = Number(loopMode) !== 0;
+      miniLoop.classList.toggle('mp-active', on);
+      miniLoop.classList.toggle('repeat-one', Number(loopMode) === 2);
+      miniLoop.setAttribute('aria-pressed', String(on));
+      miniLoop.title = loopBtn.title || 'Repetición desactivada';
+      miniLoop.setAttribute('aria-label', miniLoop.title);
+    }
+
+    const miniFav = doc.getElementById('mini-fav');
+    if (miniFav && btnFav) {
+      const on = btnFav.classList.contains('active');
+      miniFav.classList.toggle('mp-active', on);
+      miniFav.setAttribute('aria-pressed', String(on));
+      miniFav.title = on ? 'Quitar de Me gusta' : 'Me gusta';
+      miniFav.setAttribute('aria-label', miniFav.title);
+    }
+
+    const quickSpeedLabel = document.getElementById('quick-speed-label');
+    const speedValue = quickSpeedLabel?.textContent?.trim() || formatPlaybackSpeed(getActualPlaybackRate());
+    const miniSpeed = doc.getElementById('mini-speed');
+    if (miniSpeed) {
+      miniSpeed.textContent = speedValue;
+      miniSpeed.title = `Velocidad real ${speedValue}. Pulsar para cambiar`;
+      miniSpeed.setAttribute('aria-label', `Velocidad de reproducción ${speedValue}`);
+    }
+
+    const miniVolume = doc.getElementById('mini-volume');
+    if (miniVolume && volumeSlider && doc.activeElement !== miniVolume) miniVolume.value = volumeSlider.value;
+
+    const duration = Number(activeAudio?.duration);
+    const current = Number(activeAudio?.currentTime) || 0;
+    const validDuration = Number.isFinite(duration) && duration > 0;
+    const pct = validDuration ? Math.max(0, Math.min(100, (current / duration) * 100)) : 0;
+    const miniProgress = doc.getElementById('mini-progress');
+    const miniCurrentTime = doc.getElementById('mini-current-time');
+    const miniDuration = doc.getElementById('mini-duration');
+    const progressContainer = doc.getElementById('mini-progress-container');
+    if (miniProgress) miniProgress.style.width = pct + '%';
+    if (miniCurrentTime) {
+      const displayedTime = miniRemainingTimeEnabled && validDuration ? `-${formatTime(Math.max(0, duration - current))}` : formatTime(current);
+      miniCurrentTime.textContent = displayedTime;
+      miniCurrentTime.title = miniRemainingTimeEnabled ? 'Tiempo restante' : 'Tiempo transcurrido';
+      miniCurrentTime.setAttribute('aria-label', miniCurrentTime.title);
+    }
+    if (miniDuration) miniDuration.textContent = formatTime(validDuration ? duration : 0);
+    if (progressContainer) {
+      progressContainer.setAttribute('aria-valuenow', String(Math.round(pct)));
+      progressContainer.setAttribute('aria-valuetext', miniRemainingTimeEnabled && validDuration
+        ? `Quedan ${formatTime(Math.max(0, duration - current))} de ${formatTime(duration)}`
+        : `${formatTime(current)} transcurridos de ${formatTime(validDuration ? duration : 0)}`);
+      progressContainer.setAttribute('aria-disabled', String(!validDuration));
     }
   } catch (err) {
-    // La ventanita se pudo haber cerrado justo en este instante; no pasa nada.
+    // La ventana pudo cerrarse durante un evento multimedia. No se modifica el audio por este error.
   }
+}
+
+[audio1, audio2].filter(Boolean).forEach(audioEl => {
+  ['play', 'playing', 'pause', 'ended', 'ratechange', 'volumechange', 'loadedmetadata', 'durationchange'].forEach(eventName => {
+    audioEl.addEventListener(eventName, () => syncMiniPlayer(eventName === 'loadedmetadata' || eventName === 'durationchange'));
+  });
+});
+// B89: color dinámico y preferencias se actualizan también cuando cambia el tema,
+// sin temporizadores de sondeo ni modificación del motor de audio.
+if (typeof MutationObserver !== 'undefined') {
+  const miniThemeObserver = new MutationObserver(() => {
+    if (miniWin && !miniWin.closed) { applyMiniPlayerStyle(); syncMiniPlayer(false); }
+  });
+  miniThemeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+  miniThemeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
 }
 
 if (btnEqToggle) btnEqToggle.addEventListener('click', () => { playSFX('click'); eqPanel.classList.toggle('hidden'); });
@@ -4482,6 +6561,7 @@ if (btnPlayPlaylist) {
 
 function savePlaylistsToStorage() {
   writeProfileValue('playlistsDB', JSON.stringify(playlists));
+  markAutoBackupDirty('playlist');
 }
 
 // Las playlists guardan una "foto" de cada canción; esta función busca la canción
@@ -4494,6 +6574,780 @@ function findSongInLibrary(storedSong) {
   }
   return songList.find(s => s.title === storedSong.title && s.artist === storedSong.artist) || null;
 }
+
+const GLASSTRACK_LIBRARY_SORT_KEY = 'glasstrack-library-sort-v1';
+let librarySortMode = (() => {
+  const allowed = new Set(['recent','oldest','title-asc','title-desc','artist','artist-group','most-played','longest','shortest','favorites']);
+  try { const saved = localStorage.getItem(GLASSTRACK_LIBRARY_SORT_KEY) || 'recent'; return allowed.has(saved) ? saved : 'recent'; } catch (_) { return 'recent'; }
+})();
+if (librarySortSelect) librarySortSelect.value = librarySortMode;
+function normalizeLibrarySortText(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase();
+}
+function getSongListenedValue(song) {
+  try {
+    const key = song && song.id !== undefined ? ('id:' + song.id) : ((song?.title || '') + '||' + (song?.artist || ''));
+    return Number(listeningStats?.bySong?.[key]) || 0;
+  } catch (_) { return 0; }
+}
+function getSongAddedValue(song) {
+  const stamp = Number(song?.addedAt || song?.importedAt || song?.createdAt);
+  if (Number.isFinite(stamp) && stamp > 0) return stamp;
+  // Los archivos antiguos carecen de timestamp; el id autoincremental de IndexedDB
+  // mantiene, al menos, una aproximación estable al orden de incorporación.
+  return Number(song?.id) || 0;
+}
+function getKnownSongDuration(song) {
+  const values = [song?.durationSeconds, song?.durationSec, song?.duration, song?.metadata?.duration];
+  for (const value of values) {
+    const n = Number(value);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return 0;
+}
+function getLibrarySongDuration(song) {
+  const known = getKnownSongDuration(song);
+  if (known) return known;
+  if (song && Number.isFinite(song.__glasstrackDurationCache)) return song.__glasstrackDurationCache;
+  return 0;
+}
+function sortSongsForLibrary(list) {
+  const sorted = list.slice();
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  const textCompare = (a, b) => collator.compare(String(a || ''), String(b || ''));
+  switch (librarySortMode) {
+    case 'oldest': sorted.sort((a,b) => getSongAddedValue(a) - getSongAddedValue(b)); break;
+    case 'title-asc': sorted.sort((a,b) => textCompare(a.title,b.title) || textCompare(a.artist,b.artist)); break;
+    case 'title-desc': sorted.sort((a,b) => textCompare(b.title,a.title) || textCompare(a.artist,b.artist)); break;
+    case 'artist': sorted.sort((a,b) => textCompare(a.artist,b.artist) || textCompare(a.title,b.title)); break;
+    case 'artist-group': sorted.sort((a,b) => textCompare(a.artist,b.artist) || textCompare(a.title,b.title)); break;
+    case 'most-played': sorted.sort((a,b) => getSongListenedValue(b) - getSongListenedValue(a) || textCompare(a.title,b.title)); break;
+    case 'longest': sorted.sort((a,b) => getLibrarySongDuration(b) - getLibrarySongDuration(a) || textCompare(a.title,b.title)); break;
+    case 'shortest': sorted.sort((a,b) => {
+      const da = getLibrarySongDuration(a), db = getLibrarySongDuration(b);
+      if (!da && db) return 1; if (da && !db) return -1;
+      return da - db || textCompare(a.title,b.title);
+    }); break;
+    case 'favorites': sorted.sort((a,b) => Number(!!b.isFav) - Number(!!a.isFav) || textCompare(a.title,b.title)); break;
+    case 'recent': default: sorted.sort((a,b) => getSongAddedValue(b) - getSongAddedValue(a)); break;
+  }
+  return sorted;
+}
+function probeAudioDuration(song) {
+  return new Promise(resolve => {
+    let source = '';
+    let madeUrl = false;
+    let audio = null;
+    let done = false;
+    let timeoutId = null;
+    const finish = value => {
+      if (done) return;
+      done = true;
+      if (timeoutId) clearTimeout(timeoutId);
+      if (audio) { audio.removeAttribute('src'); try { audio.load(); } catch (_) {} }
+      if (madeUrl && source) { try { URL.revokeObjectURL(source); } catch (_) {} }
+      resolve(Number.isFinite(value) && value > 0 ? value : 0);
+    };
+    try {
+      if (song?.fileBlob instanceof Blob) { source = URL.createObjectURL(song.fileBlob); madeUrl = true; }
+      else if (song?.directUrl && song.sourceType !== 'youtube') source = song.directUrl;
+      else if (song?.url && !/^blob:/.test(song.url) && song.sourceType !== 'youtube') source = song.url;
+      else { finish(0); return; }
+      audio = new Audio(); audio.preload = 'metadata'; audio.onloadedmetadata = () => finish(audio.duration); audio.onerror = () => finish(0);
+      audio.src = source; audio.load();
+      timeoutId = setTimeout(() => finish(0), 9000);
+    } catch (_) { finish(0); }
+  });
+}
+async function prepareLibraryDurations() {
+  const targets = songList.filter(song => !song.isHidden && !getLibrarySongDuration(song) && (song.fileBlob || song.directUrl || song.url) && song.sourceType !== 'youtube');
+  if (!targets.length) return;
+  if (librarySortHint) librarySortHint.textContent = 'Calculando duraciones…';
+  let next = 0;
+  const worker = async () => {
+    while (next < targets.length) {
+      const song = targets[next++];
+      const duration = await probeAudioDuration(song);
+      if (duration > 0) { song.durationSeconds = duration; song.__glasstrackDurationCache = duration; updateSongInDB(song); }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, targets.length) }, worker));
+  if (librarySortHint) librarySortHint.textContent = '';
+  renderPlaylist();
+  // El render asíncrono de duración no debe borrar la búsqueda activa.
+  applyLibrarySearchFilter();
+}
+function setLibrarySortPopoverOpen(open) {
+  if (!librarySortPopover || !btnLibrarySortToggle) return;
+  const shouldOpen = !!open;
+  librarySortPopover.classList.toggle('hidden', !shouldOpen);
+  btnLibrarySortToggle.setAttribute('aria-expanded', String(shouldOpen));
+}
+if (btnLibrarySortToggle) {
+  btnLibrarySortToggle.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    playSFX('click');
+    setLibrarySortPopoverOpen(librarySortPopover?.classList.contains('hidden'));
+  });
+}
+document.addEventListener('pointerdown', (event) => {
+  if (!librarySortPopover || librarySortPopover.classList.contains('hidden')) return;
+  if (librarySortPopover.contains(event.target) || btnLibrarySortToggle?.contains(event.target)) return;
+  setLibrarySortPopoverOpen(false);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && librarySortPopover && !librarySortPopover.classList.contains('hidden')) {
+    setLibrarySortPopoverOpen(false);
+    btnLibrarySortToggle?.focus({ preventScroll: true });
+  }
+});
+if (librarySortSelect) {
+  librarySortSelect.addEventListener('change', () => {
+    librarySortMode = librarySortSelect.value || 'recent';
+    try { localStorage.setItem(GLASSTRACK_LIBRARY_SORT_KEY, librarySortMode); } catch (_) {}
+    playSFX('click');
+    if (librarySortMode === 'longest' || librarySortMode === 'shortest') prepareLibraryDurations();
+    renderPlaylist();
+    // Al cambiar el orden, conserva el filtro actual del buscador.
+    applyLibrarySearchFilter();
+    setLibrarySortPopoverOpen(false);
+  });
+}
+
+function syncAssociatedSongDisplay(song) {
+  if (!song) return;
+  if (songList[currentIndex] === song) {
+    if (title) title.textContent = song.title || '';
+    if (artist) artist.textContent = song.artist || '';
+    if (cover && song.cover) cover.src = song.cover;
+    if (playerBgFluid && song.cover) playerBgFluid.style.backgroundImage = `url("${String(song.cover).replace(/"/g,'\\"')}")`;
+    if (lyricsBg && song.cover) lyricsBg.style.backgroundImage = `url("${String(song.cover).replace(/"/g,'\\"')}")`;
+    if (cinemaCover && song.cover) cinemaCover.src = song.cover;
+    if (cinemaTitle) cinemaTitle.textContent = song.title || '';
+    if (cinemaArtist) cinemaArtist.textContent = song.artist || '';
+    if (song.lyrics !== undefined) displayLyrics(song.lyrics);
+    updateMediaSession(song);
+    syncMiniPlayer?.(true);
+  }
+  renderPlaylist();
+}
+function openTrackToolsMenu() {
+  if (!modalTrackTools) { openAssociatedFilesManager('all'); return; }
+  openModal(modalTrackTools);
+  modalTrackTools.setAttribute('aria-hidden', 'false');
+  requestAnimationFrame(() => btnTrackToolLyrics?.focus({ preventScroll: true }));
+}
+function closeTrackToolsMenu() {
+  closeModal(modalTrackTools);
+  modalTrackTools?.setAttribute('aria-hidden', 'true');
+}
+function openAssociatedFilesManager(mode = 'all') {
+  if (!modalAssociatedFiles) return;
+  const focusMode = ['lyrics', 'cover', 'all'].includes(mode) ? mode : 'all';
+  modalAssociatedFiles.dataset.focusMode = focusMode;
+  const titleNode = document.getElementById('associated-files-title');
+  const subtitleNode = modalAssociatedFiles.querySelector('.associated-files-subtitle');
+  if (titleNode) titleNode.textContent = focusMode === 'lyrics' ? 'Administrar letras' : focusMode === 'cover' ? 'Administrar carátula' : 'Archivos asociados';
+  if (subtitleNode) subtitleNode.textContent = focusMode === 'lyrics'
+    ? 'Arrastra o selecciona archivos LRC/TXT/LYRICS para la canción correcta.'
+    : focusMode === 'cover' ? 'Arrastra o selecciona una imagen para cambiar la portada de una canción.'
+    : 'Arrastra una imagen o un archivo de letra hasta la canción correcta.';
+  renderAssociatedFilesList();
+  openModal(modalAssociatedFiles);
+  modalAssociatedFiles.setAttribute('aria-hidden', 'false');
+}
+function closeAssociatedFilesManager() {
+  closeModal(modalAssociatedFiles);
+  modalAssociatedFiles?.setAttribute('aria-hidden', 'true');
+  if (modalAssociatedFiles) modalAssociatedFiles.dataset.focusMode = 'all';
+}
+function makeAssociatedFileInput(song, requestedMode = null) {
+  const mode = requestedMode || modalAssociatedFiles?.dataset.focusMode || 'all';
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = mode === 'cover' ? 'image/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif' : mode === 'lyrics' ? '.txt,.lrc,.lrx,.lyrics,.md,.srt,.ass,.vtt,text/plain' : 'image/*,.txt,.lrc,.lrx,.srt,.ass,.vtt,.lyrics,.md,text/plain';
+  input.hidden = true;
+  input.addEventListener('change', () => {
+    const file = input.files?.[0];
+    if (file) handleAssociatedFileForMode(song, file, mode);
+    input.remove();
+  });
+  document.body.appendChild(input); input.click();
+}
+function handleAssociatedFileForMode(song, file, mode = 'all') {
+  const ext = String(file?.name || '').toLowerCase().split('.').pop();
+  const isImage = String(file?.type || '').startsWith('image/') || ['png','jpg','jpeg','webp','gif','bmp','avif'].includes(ext);
+  if (mode === 'cover' && !isImage) { showToast('En Administrar carátula selecciona una imagen.', 'warning', 2800); return; }
+  if (mode === 'lyrics' && isImage) { showToast('En Administrar letras selecciona un archivo LRC o de texto.', 'warning', 2800); return; }
+  return handleAssociatedFile(song, file);
+}
+function renderAssociatedFilesList() {
+  if (!associatedFilesList) return;
+  const query = normalizeLibrarySortText(associatedFilesSearch?.value || '');
+  const items = sortSongsForLibrary(songList.filter(song => !song.isHidden && (!query || normalizeLibrarySortText(song.title).includes(query) || normalizeLibrarySortText(song.artist).includes(query))));
+  if (associatedFilesCount) associatedFilesCount.textContent = `${items.length} canción(es)`;
+  associatedFilesList.replaceChildren();
+  if (!items.length) { const p = document.createElement('p'); p.className = 'empty-msg'; p.textContent = songList.length ? 'No hay canciones que coincidan con la búsqueda.' : 'Carga música para empezar.'; associatedFilesList.appendChild(p); return; }
+  items.forEach(song => {
+    const card = document.createElement('article'); card.className = 'associated-file-card';
+    const thumb = document.createElement('img'); thumb.className = 'associated-file-cover'; thumb.src = song.cover || ''; thumb.alt = `Carátula de ${song.title || 'canción'}`;
+    const details = document.createElement('div'); details.className = 'associated-file-details';
+    const songTitle = document.createElement('strong'); songTitle.textContent = song.title || 'Canción sin título';
+    const songArtist = document.createElement('span'); songArtist.textContent = song.artist || 'Artista desconocido';
+    const status = document.createElement('small');
+    status.textContent = Array.isArray(song.lrcLines) && song.lrcLines.some(line => line && line.time !== null && line.time !== undefined) ? 'Letra sincronizada · Modo Estudio' : (song.lyrics && song.lyrics !== 'No hay letra cargada.' ? 'Letra normal asociada' : 'Sin letra asociada');
+    details.append(songTitle, songArtist, status);
+    const focusMode = modalAssociatedFiles?.dataset.focusMode || 'all';
+    const drop = document.createElement('button'); drop.type = 'button'; drop.className = 'associated-file-dropzone';
+    const dropTitle = focusMode === 'lyrics' ? 'Soltar letra aquí' : focusMode === 'cover' ? 'Soltar carátula aquí' : 'Soltar archivo aquí';
+    const dropSubtitle = focusMode === 'lyrics' ? 'LRC / TXT / LYRICS' : focusMode === 'cover' ? 'Imagen PNG / JPG / WEBP' : 'Imagen de portada o letra TXT / LRC';
+    drop.innerHTML = `<span class="associated-drop-icon" aria-hidden="true">＋</span><span><b>${dropTitle}</b><small>${dropSubtitle}</small></span>`;
+    drop.setAttribute('aria-label', `${dropTitle} para ${song.title}`);
+    drop.addEventListener('click', () => makeAssociatedFileInput(song, focusMode));
+    drop.addEventListener('dragenter', event => { event.preventDefault(); event.stopPropagation(); drop.classList.add('drag-over'); });
+    drop.addEventListener('dragover', event => { event.preventDefault(); event.stopPropagation(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'; drop.classList.add('drag-over'); });
+    drop.addEventListener('dragleave', event => { event.stopPropagation(); if (!drop.contains(event.relatedTarget)) drop.classList.remove('drag-over'); });
+    drop.addEventListener('drop', event => { event.preventDefault(); event.stopPropagation(); drop.classList.remove('drag-over'); const file = event.dataTransfer?.files?.[0]; if (file) handleAssociatedFileForMode(song, file, focusMode); });
+    card.append(thumb, details, drop); associatedFilesList.appendChild(card);
+  });
+}
+function showAssociatedTextConfirmation(song, file, text) {
+  if (!pendingAssociatedTextImport) pendingAssociatedTextImport = {};
+  pendingAssociatedTextImport = { song, file, text };
+  if (associatedConfirmTitle) associatedConfirmTitle.value = song.title || '';
+  if (associatedConfirmArtist) associatedConfirmArtist.value = song.artist || '';
+  if (associatedTextPreview) associatedTextPreview.textContent = text.slice(0, 22000);
+  const desc = document.getElementById('associated-text-confirm-description');
+  if (desc) desc.textContent = `El archivo “${file.name}” no contiene marcas LR claras. ¿Es la letra de “${song.title}”? Confirma antes de guardarla.`;
+  openModal(modalAssociatedTextConfirm); modalAssociatedTextConfirm?.setAttribute('aria-hidden','false');
+}
+function closeAssociatedTextConfirmation() {
+  closeModal(modalAssociatedTextConfirm); modalAssociatedTextConfirm?.setAttribute('aria-hidden','true'); pendingAssociatedTextImport = null;
+}
+function isLikelyLyricTextFile(file, text, song) {
+  const name = String(file?.name || '').toLowerCase();
+  if (/\[\d{2}:\d{2}[.:]\d{2,3}\]/.test(text)) return true;
+  const knownExtension = /\.(txt|lyrics|md)$/i.test(name);
+  const base = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+  const title = normalizeLibrarySortText(song?.title), artist = normalizeLibrarySortText(song?.artist), normalizedBase = normalizeLibrarySortText(base);
+  const filenameMatchesSong = (title && normalizedBase.includes(title)) || (artist && normalizedBase.includes(artist));
+  const lyricNamed = /lyrics?|letra|letras|lrc|lyric|karaoke|texto/.test(normalizedBase);
+  return knownExtension && (filenameMatchesSong || lyricNamed || normalizedBase.length < 4);
+}
+function readFileAsDataUrl(file) {
+  return new Promise((resolve,reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result || '')); reader.onerror = () => reject(new Error('No se pudo leer la imagen.')); reader.readAsDataURL(file); });
+}
+async function handleAssociatedFile(song, file) {
+  if (!song || !file) return;
+  const fileExtension = String(file.name || '').toLowerCase().split('.').pop();
+  const isImageFile = file.type?.startsWith('image/') || ['png','jpg','jpeg','webp','gif','bmp','avif'].includes(fileExtension);
+  const isAudioFile = file.type?.startsWith('audio/') || ['mp3','wav','flac','ogg','m4a','aac','opus','webm'].includes(fileExtension);
+  if (isImageFile) {
+    if (file.size > 18 * 1024 * 1024) { showToast('La imagen supera 18 MB. Usa una imagen más ligera para evitar sobrecargar la biblioteca.', 'error'); return; }
+    try {
+      const data = await readFileAsDataUrl(file);
+      song.cover = data; song.coverSourceFile = file.name; song.coverUpdatedAt = Date.now(); updateSongInDB(song); syncAssociatedSongDisplay(song); renderAssociatedFilesList();
+      showToast(`Carátula actualizada para “${song.title}”.`, 'info', 2300);
+    } catch (error) { showToast(error.message || 'No se pudo asociar la imagen.', 'error'); }
+    return;
+  }
+  if (isAudioFile) {
+    showToast('Los archivos de audio se asignan desde las pistas de Voz y Música, no como letra o carátula.', 'info', 3500); return;
+  }
+  const extension = fileExtension;
+  const allowedText = ['txt','lrc','lrx','lyrics','md','srt','ass','vtt'].includes(extension) || file.type === 'text/plain' || !file.type;
+  if (!allowedText) { showToast('Este archivo no parece ser una imagen ni un archivo de texto de letras.', 'error', 3200); return; }
+  try {
+    if (file.size > 2 * 1024 * 1024) { showToast('El archivo de texto supera 2 MB y no se ha importado.', 'error'); return; }
+    const text = await file.text();
+    if (!text.trim() || text.includes('\u0000')) { showToast('El archivo está vacío o no es texto válido.', 'error'); return; }
+    const hasTimestamp = /\[\d{2}:\d{2}[.:]\d{2,3}\]/.test(text);
+    // Las marcas de tiempo tienen prioridad sobre la extensión y se envían al Modo Estudio.
+    if (hasTimestamp) {
+      applyAssociatedLyrics(song, text, true, file.name);
+      showToast('Letra sincronizada reconocida por sus marcas de tiempo y enviada al Modo Estudio.', 'info', 3000);
+      return;
+    }
+    if (isLikelyLyricTextFile(file, text, song)) {
+      applyAssociatedLyrics(song, text, false, file.name);
+      showToast('Letra normal asociada a la canción.', 'info', 2300);
+      return;
+    }
+    showAssociatedTextConfirmation(song, file, text);
+  } catch (error) { showToast(error.message || 'No se pudo leer el archivo de texto.', 'error'); }
+}
+function normalizeLyricsMatchText(value) {
+  return String(value ?? '').normalize('NFKC').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase().replace(/&/g, ' and ').replace(/[’‘`]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+}
+function normalizeLyricsFilenameForMatch(value) {
+  let base = String(value || '').split(/[\\/]/).pop().replace(/\.[^.]+$/, '').replace(/^\uFEFF/, '').trim();
+  // En colecciones numeradas, el prefijo de pista no forma parte del título.
+  base = base.replace(/^\s*\d{1,3}\s*[-._)]\s*/, '');
+  // Quita etiquetas de archivo solo en los bordes; no borra palabras del medio del título.
+  base = base.replace(/^\s*(?:(?:official\s+)?(?:lyrics?|letras?|lyric\s+video|karaoke|texto)\s*[-_.:]+\s*)+/i, '');
+  base = base.replace(/\s*[\[(](?:official\s+)?(?:lyrics?|letras?|lyric\s+video|karaoke|official\s+audio|audio|video)[\])]?\s*$/i, '');
+  base = base.replace(/(?:[\s._-]+(?:official(?:[\s._-]+(?:lyrics?|video|audio))?|lyrics?|letras?|lrc|karaoke|synced|sync|subtitles?|lyric\s+video|texto))+$/i, '');
+  return normalizeLyricsMatchText(base);
+}
+function songHasExistingLyrics(song) {
+  if (!song || typeof song !== 'object') return false;
+  const isPlaceholder = value => /^\s*(?:no hay letra cargada(?: todavía)?|no hay letra disponible|sin letra disponible|selecciona una canción para comenzar)\.?\s*$/i.test(String(value || ''));
+  const raw = String(song.lyrics ?? '').replace(/^\uFEFF/, '').trim();
+  if (raw && !isPlaceholder(raw)) return true;
+  return Array.isArray(song.lrcLines) && song.lrcLines.some(line => {
+    if (!line || typeof line !== 'object') return false;
+    const text = String(line.text ?? '').trim();
+    return (!!text && !isPlaceholder(text)) || line.instrumental === true || (line.time !== null && line.time !== undefined && Number.isFinite(Number(line.time)));
+  });
+}
+function b81CleanLyricsImportText(rawText, options = {}) {
+  const preserveTimestamps = options.preserveTimestamps !== false;
+  const removeSectionHeadings = options.removeSectionHeadings !== false;
+  let lines = String(rawText ?? '').replace(/^\uFEFF/, '').replace(/\r/g, '').split('\n');
+  const boilerplate = /^\s*(?:(?:lyrics?|letras?|letra oficial|official lyrics?|song lyrics|texto de la canción|title|song title|artist|artista|album|álbum|written by|lyrics by|letra por|translated by|traducción por|music video|official video|subscribe|follow us|listen on spotify)\s*(?::|[-–—])\s*.+|(?:written by|lyrics by|letra por|translated by|traducción por)\s+\S.+|(?:lyrics?|letras?|title|song title|artist|artista|album|álbum|music video|official video|subscribe|follow us|listen on spotify)\s*)$/i;
+  const sectionOnly = /^\s*[\[(]?(?:intro|verse|verso|chorus|coro|estribillo|pre[ -]?chorus|post[ -]?chorus|bridge|puente|outro|refrain|hook|instrumental|interlude|breakdown)(?:\s+\d+)?[\])]?(?:\s*[:：-])?\s*$/i;
+  const output = [];
+  for (let line of lines) {
+    line = String(line ?? '').replace(/^\uFEFF/, '').replace(/\u00a0/g, ' ').trim();
+    if (!line) continue;
+    if (/^\s*\[(?:ar|ti|al|by|re|ve|length|offset):[^\]]*\]\s*$/i.test(line)) continue;
+    if (/^\s*(?:https?:\/\/|www\.)\S*\s*$/i.test(line)) continue;
+    if (/^\s*(?:https?:\/\/|www\.)/i.test(line) && line.length < 180) continue;
+    if (boilerplate.test(line) || /^(?:provided to you by|generated by|transcribed by|lyrics powered by)\b/i.test(line)) continue;
+    if (removeSectionHeadings && sectionOnly.test(line)) continue;
+    if (!preserveTimestamps) {
+      line = line.replace(/\[(\d{1,2}:\d{2}[.:]\d{2,3})\]/g, '').replace(/^\s*<\d{2}:\d{2}:\d{2}[.,]\d{3}>\s*/, '').trim();
+      line = line.replace(/^\s*\d+\s*[.)]\s+/, '').trim();
+    } else {
+      // Quita numeración editorial (1. verso) sin tocar marcas LRC [00:12.34].
+      if (!/^\s*\[\d{1,2}:\d{2}[.:]\d{2,3}\]/.test(line)) line = line.replace(/^\s*\d+\s*[.)]\s+/, '').trim();
+    }
+    if (!line) continue;
+    output.push(line);
+  }
+  return output;
+}
+function lyricsTokenOverlap(a, b) {
+  const left = [...new Set(normalizeLyricsMatchText(a).split(' ').filter(Boolean))];
+  const right = [...new Set(normalizeLyricsMatchText(b).split(' ').filter(Boolean))];
+  if (!left.length || !right.length) return 0;
+  const set = new Set(right);
+  const common = left.filter(token => set.has(token)).length;
+  return common / Math.min(left.length, right.length);
+}
+function findSongForImportedLyrics(fileName) {
+  const base = normalizeLyricsFilenameForMatch(fileName);
+  if (!base) return { song: null, reason: 'sin nombre reconocible', candidates: [] };
+  const scored = songList.map(song => {
+    ensureSongIdentityFields(song);
+    const filenameAliases = [song.originalFileName, song.sourceFileName, song.fileBlob?.name, song.fileName, song.filename]
+      .map(normalizeLyricsFilenameForMatch).filter(Boolean);
+    const titleAliases = [song.sourceTitle, song.originalTitle, song.title]
+      .map(normalizeLyricsFilenameForMatch).filter(Boolean);
+    const artistAliases = [song.sourceArtist, song.originalArtist, song.artist]
+      .map(normalizeLyricsMatchText).filter(Boolean);
+    let score = 0;
+    if (filenameAliases.some(alias => alias === base)) score = 132;
+    if (titleAliases.some(title => title === base)) score = Math.max(score, 120);
+    for (const title of titleAliases) {
+      if (!title) continue;
+      for (const artist of artistAliases) {
+        if (!artist) continue;
+        const combos = [normalizeLyricsMatchText(`${artist} ${title}`), normalizeLyricsMatchText(`${title} ${artist}`)];
+        if (combos.includes(base)) score = Math.max(score, 128);
+        // Coincidencia de título y artista dentro de un nombre con sufijos extra: solo probable, nunca automática.
+        const paddedBase = ` ${base} `;
+        const titlePresent = ` ${title} `;
+        const artistTokens = artist.split(' ').filter(token => token.length > 1);
+        if (title.length >= 7 && paddedBase.includes(titlePresent) && artistTokens.length && artistTokens.every(token => paddedBase.includes(` ${token} `))) {
+          score = Math.max(score, 103);
+        }
+      }
+      // Subcadenas solo se consideran candidatas probables. No se importan sin revisión.
+      if (title.length >= 9 && title.split(' ').length >= 2 && (` ${base} `).includes(` ${title} `)) score = Math.max(score, 96);
+      const overlap = lyricsTokenOverlap(base, title);
+      if (title.split(' ').length >= 2 && overlap >= .8) score = Math.max(score, 84 + Math.round(overlap * 10));
+    }
+    return { song, score };
+  }).filter(item => item.score >= 82).sort((a, b) => b.score - a.score);
+  if (!scored.length) return { song: null, reason: 'sin coincidencia segura', candidates: [] };
+  const topScore = scored[0].score;
+  const top = scored.filter(item => item.score === topScore);
+  const secondScore = scored.find(item => item.score < topScore)?.score ?? -1;
+  const clearlyUnique = top.length === 1 && topScore >= 110 && topScore - secondScore >= 10;
+  if (clearlyUnique) return { song: top[0].song, reason: 'coincidencia exacta de título o archivo', score: topScore, candidates: [top[0].song] };
+  const near = scored.filter(item => item.score >= Math.max(82, topScore - 15)).slice(0, 8).map(item => item.song);
+  return { song: null, reason: top.length > 1 ? 'coincidencia ambigua' : 'coincidencia probable; requiere confirmación', score: topScore, candidates: near };
+}
+function songDisplayLabel(song) {
+  const name = String(song?.title || song?.sourceTitle || song?.originalTitle || 'Canción sin título');
+  const artistName = String(song?.artist || song?.sourceArtist || song?.originalArtist || 'Artista desconocido');
+  return `${name} — ${artistName}`;
+}
+function getLyricsReviewCandidates(item) {
+  const preferred = Array.isArray(item?.match?.candidates) ? item.match.candidates : (item?.match?.song ? [item.match.song] : []);
+  const unique = [];
+  [...preferred, ...songList].forEach(song => { if (song && !unique.includes(song)) unique.push(song); });
+  return unique.sort((a, b) => {
+    const ai = preferred.indexOf(a), bi = preferred.indexOf(b);
+    if (ai >= 0 || bi >= 0) return (ai < 0 ? 9999 : ai) - (bi < 0 ? 9999 : bi);
+    return songDisplayLabel(a).localeCompare(songDisplayLabel(b), 'es');
+  });
+}
+function renderLyricsOptimizationReview() {
+  if (!lyricsOptimizationReviewList || !pendingLyricsOptimizationReview) return;
+  const { items } = pendingLyricsOptimizationReview;
+  lyricsOptimizationReviewList.replaceChildren();
+  if (lyricsOptimizationReviewSummary) {
+    const autoCount = Number(pendingLyricsOptimizationReview.autoImported || 0);
+    const hasStoredLyrics = items.filter(item => item.match?.song && songHasExistingLyrics(item.match.song)).length;
+    lyricsOptimizationReviewSummary.textContent = `${autoCount ? `${autoCount} archivo(s) nuevos con coincidencia exacta ya se asociaron automáticamente. ` : ''}${items.length} archivo(s) necesitan revisión.${hasStoredLyrics ? ` ${hasStoredLyrics} canción(es) ya tienen letras guardadas y requieren elegir entre conservarlas o reemplazarlas.` : ''}`;
+  }
+  items.forEach((item, index) => {
+    const row = document.createElement('article');
+    row.className = 'lyrics-optimization-review-item';
+    row.dataset.reviewIndex = String(index);
+    const fileInfo = document.createElement('div');
+    fileInfo.className = 'lyrics-optimization-review-file';
+    const name = document.createElement('strong');
+    name.textContent = item.file.name || `Archivo ${index + 1}`;
+    const reason = document.createElement('small');
+    reason.textContent = item.reviewReason || item.match?.reason || 'Selecciona la canción correspondiente.';
+    fileInfo.append(name, reason);
+
+    const choicesWrap = document.createElement('div');
+    choicesWrap.className = 'lyrics-optimization-review-choices';
+    const choiceWrap = document.createElement('label');
+    choiceWrap.className = 'lyrics-optimization-review-choice';
+    choiceWrap.append(document.createTextNode('¿A qué canción pertenece?'));
+    const select = document.createElement('select');
+    select.dataset.reviewIndex = String(index);
+    select.setAttribute('aria-label', `Canción correspondiente a ${item.file.name || `archivo ${index + 1}`}`);
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = 'Selecciona una opción';
+    select.appendChild(placeholder);
+    const skip = document.createElement('option');
+    skip.value = '__skip__';
+    skip.textContent = 'No asociar este archivo';
+    select.appendChild(skip);
+    getLyricsReviewCandidates(item).forEach(song => {
+      const songIndex = songList.indexOf(song);
+      if (songIndex < 0) return;
+      const option = document.createElement('option');
+      option.value = String(songIndex);
+      option.textContent = `${songDisplayLabel(song)}${songHasExistingLyrics(song) ? ' · ya tiene letras' : ' · sin letras'}`;
+      select.appendChild(option);
+    });
+    if (item.match?.song) select.value = String(songList.indexOf(item.match.song));
+    choiceWrap.appendChild(select);
+
+    const actionWrap = document.createElement('label');
+    actionWrap.className = 'lyrics-review-action-choice hidden';
+    actionWrap.append(document.createTextNode('La canción ya tiene letras guardadas'));
+    const actionSelect = document.createElement('select');
+    actionSelect.dataset.reviewAction = String(index);
+    actionSelect.setAttribute('aria-label', `Qué hacer con las letras existentes de ${item.file.name || `archivo ${index + 1}`}`);
+    actionSelect.innerHTML = '<option value="">Elige qué hacer…</option><option value="keep">Conservar las letras existentes</option><option value="replace">Reemplazarlas con este archivo</option>';
+    actionWrap.appendChild(actionSelect);
+    choicesWrap.append(choiceWrap, actionWrap);
+    row.append(fileInfo, choicesWrap);
+    lyricsOptimizationReviewList.appendChild(row);
+  });
+  if (lyricsOptimizationReviewFeedback) { lyricsOptimizationReviewFeedback.textContent = ''; lyricsOptimizationReviewFeedback.classList.remove('is-error'); }
+  updateLyricsOptimizationReviewControls();
+  openModal(modalLyricsOptimizationReview);
+  modalLyricsOptimizationReview?.setAttribute('aria-hidden', 'false');
+  requestAnimationFrame(() => lyricsOptimizationReviewList.querySelector('select[data-review-index]')?.focus({ preventScroll: true }));
+}
+function updateLyricsOptimizationReviewControls() {
+  if (!lyricsOptimizationReviewList) return;
+  let invalid = false;
+  lyricsOptimizationReviewList.querySelectorAll('.lyrics-optimization-review-item').forEach(row => {
+    const target = row.querySelector('select[data-review-index]');
+    const actionWrap = row.querySelector('.lyrics-review-action-choice');
+    const action = row.querySelector('select[data-review-action]');
+    const selectedSong = target && target.value !== '' && target.value !== '__skip__' ? songList[Number(target.value)] : null;
+    const requiresDecision = !!selectedSong && songHasExistingLyrics(selectedSong);
+    actionWrap?.classList.toggle('hidden', !requiresDecision);
+    if (!requiresDecision && action) action.value = 'replace';
+    if (!target || !target.value || (target.value !== '__skip__' && !selectedSong)) invalid = true;
+    if (requiresDecision && (!action || !['keep','replace'].includes(action.value))) invalid = true;
+  });
+  if (btnApplyLyricsOptimizationReview) btnApplyLyricsOptimizationReview.disabled = invalid;
+}
+function closeLyricsOptimizationReview() {
+  closeModal(modalLyricsOptimizationReview);
+  modalLyricsOptimizationReview?.setAttribute('aria-hidden', 'true');
+  if (pendingLyricsOptimizationReview?.items?.length) {
+    showToast(`${pendingLyricsOptimizationReview.items.length} archivo(s) quedaron pendientes y no se asociaron.`, 'info', 4200);
+  }
+  pendingLyricsOptimizationReview = null;
+  lyricsOptimizationReviewList?.replaceChildren();
+}
+async function applyLyricsOptimizationReview() {
+  if (!pendingLyricsOptimizationReview || !lyricsOptimizationReviewList) return;
+  updateLyricsOptimizationReviewControls();
+  if (btnApplyLyricsOptimizationReview?.disabled) {
+    if (lyricsOptimizationReviewFeedback) { lyricsOptimizationReviewFeedback.textContent = 'Elige una canción para cada archivo y, si ya tiene letras, selecciona conservar o reemplazar.'; lyricsOptimizationReviewFeedback.classList.add('is-error'); }
+    return;
+  }
+  const selects = Array.from(lyricsOptimizationReviewList.querySelectorAll('select[data-review-index]'));
+  const assignments = selects.map(select => {
+    const item = pendingLyricsOptimizationReview.items[Number(select.dataset.reviewIndex)];
+    const value = select.value;
+    const song = value === '__skip__' ? null : songList[Number(value)];
+    const actionSelect = lyricsOptimizationReviewList.querySelector(`select[data-review-action="${select.dataset.reviewIndex}"]`);
+    return { item, value, song, action: song && songHasExistingLyrics(song) ? actionSelect?.value : (song ? 'replace' : 'skip') };
+  });
+  const writingAssignments = assignments.filter(assignment => assignment.song && assignment.action !== 'keep');
+  const selectedTargetCounts = new Map();
+  writingAssignments.forEach(assignment => selectedTargetCounts.set(assignment.song, (selectedTargetCounts.get(assignment.song) || 0) + 1));
+  const duplicateTargets = Array.from(selectedTargetCounts.entries()).filter(([, count]) => count > 1).map(([song]) => song);
+  const alreadyAutoAssigned = writingAssignments.filter(a => (pendingLyricsOptimizationReview.autoAssignedSongs || []).includes(a.song));
+  if (duplicateTargets.length || alreadyAutoAssigned.length) {
+    const names = [...new Set([...duplicateTargets, ...alreadyAutoAssigned.map(a => a.song)])].map(songDisplayLabel).slice(0, 3).join('; ');
+    if (lyricsOptimizationReviewFeedback) {
+      lyricsOptimizationReviewFeedback.textContent = `Varios archivos intentan escribir sobre la misma canción (${names}). Conserva las letras existentes en las filas que no quieras reemplazar o asigna cada archivo a una canción distinta.`;
+      lyricsOptimizationReviewFeedback.classList.add('is-error');
+    }
+    return;
+  }
+  const state = pendingLyricsOptimizationReview;
+  const unresolvedAfterSave = [];
+  const savedSongs = [];
+  let savedCount = 0;
+  let skippedCount = 0;
+  let preservedCount = 0;
+  for (const assignment of assignments) {
+    if (!assignment.song || assignment.action === 'skip') { skippedCount++; continue; }
+    if (assignment.action === 'keep') { preservedCount++; skippedCount++; continue; }
+    try {
+      const ok = await applyAssociatedLyrics(assignment.song, assignment.item.text, assignment.item.isSynced, assignment.item.file.name, { deferRender: true });
+      if (ok) { savedCount++; savedSongs.push(assignment.song); }
+      else { unresolvedAfterSave.push({ ...assignment.item, match: { song: assignment.song, reason: 'error de guardado', candidates: [assignment.song] }, reviewReason: 'No se pudo confirmar el guardado en el almacenamiento. Inténtalo de nuevo.' }); }
+    } catch (error) {
+      console.warn('Falló el guardado manual de una letra:', error);
+      unresolvedAfterSave.push({ ...assignment.item, match: { song: assignment.song, reason: 'error de guardado', candidates: [assignment.song] }, reviewReason: 'Error al guardar. Vuelve a elegir la canción e inténtalo de nuevo.' });
+    }
+  }
+  const currentTrackWasChanged = savedSongs.includes(songList[currentIndex]);
+  if (currentTrackWasChanged) syncAssociatedSongDisplay(songList[currentIndex]);
+  else renderPlaylist();
+  renderAssociatedFilesList();
+  if (unresolvedAfterSave.length) {
+    pendingLyricsOptimizationReview = { ...state, items: unresolvedAfterSave, autoImported: Number(state.autoImported || 0) + savedCount };
+    renderLyricsOptimizationReview();
+    if (lyricsOptimizationReviewFeedback) { lyricsOptimizationReviewFeedback.textContent = `${savedCount} asociación(es) guardadas. ${unresolvedAfterSave.length} no se pudieron guardar; siguen pendientes.`; lyricsOptimizationReviewFeedback.classList.add('is-error'); }
+    return;
+  }
+  closeModal(modalLyricsOptimizationReview);
+  modalLyricsOptimizationReview?.setAttribute('aria-hidden', 'true');
+  pendingLyricsOptimizationReview = null;
+  lyricsOptimizationReviewList.replaceChildren();
+  const summaries = [];
+  if (savedCount) summaries.push(`${savedCount} letra(s) guardada(s)`);
+  if (preservedCount) summaries.push(`${preservedCount} canción(es) conservada(s) sin reemplazar`);
+  if (skippedCount > preservedCount) summaries.push(`${skippedCount - preservedCount} archivo(s) omitido(s)`);
+  showToast(summaries.length ? summaries.join(' · ') + '.' : 'No se modificó ninguna letra.', savedCount ? 'success' : 'info', 4800);
+}
+async function authenticateLyricsFiles(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  if (!songList.length) {
+    showToast('Primero carga o recupera la biblioteca musical. Los archivos de letras no se han importado ni descartado.', 'warning', 6500);
+    return;
+  }
+  const entries = [];
+  const problems = [];
+  for (const file of files) {
+    const ext = String(file.name || '').toLowerCase().split('.').pop();
+    if (!['lrc','lrx','txt','lyrics','md'].includes(ext) && file.type !== 'text/plain') {
+      problems.push(`${file.name}: formato no admitido`); continue;
+    }
+    if (file.size > 2 * 1024 * 1024) { problems.push(`${file.name}: supera 2 MB`); continue; }
+    let text;
+    try { text = await file.text(); }
+    catch (_) { problems.push(`${file.name}: no se pudo leer`); continue; }
+    if (!text.trim() || text.includes('\u0000')) { problems.push(`${file.name}: archivo vacío o no textual`); continue; }
+    const isSynced = /\[\d{1,2}:\d{2}[.:]\d{2,3}\]/.test(text);
+    const cleanedLines = b81CleanLyricsImportText(text, { preserveTimestamps: isSynced, removeSectionHeadings: true });
+    text = cleanedLines.join('\n');
+    if (!text.trim()) { problems.push(`${file.name}: no quedaron líneas de letra después de limpiar encabezados y líneas vacías`); continue; }
+    const match = findSongForImportedLyrics(file.name);
+    entries.push({ file, text, match, isSynced });
+  }
+  // Dos archivos que apuntan al mismo tema nunca se escriben uno encima del otro automáticamente.
+  const matchedGroups = new Map();
+  entries.forEach(item => {
+    if (!item.match?.song) return;
+    const group = matchedGroups.get(item.match.song) || [];
+    group.push(item); matchedGroups.set(item.match.song, group);
+  });
+  const collisions = new Set();
+  matchedGroups.forEach(group => { if (group.length > 1) group.forEach(item => collisions.add(item)); });
+  const automatic = [];
+  const needsReview = [];
+  entries.forEach(item => {
+    const matchedSong = item.match?.song || null;
+    const alreadyHasLyrics = matchedSong && songHasExistingLyrics(matchedSong);
+    if (matchedSong && !collisions.has(item) && !alreadyHasLyrics) {
+      automatic.push(item);
+      return;
+    }
+    if (alreadyHasLyrics) {
+      item.reviewReason = `Coincidencia clara con «${songDisplayLabel(matchedSong)}», pero esa canción ya tiene letras guardadas (texto normal o Estudio LRC). Elige explícitamente conservarlas o reemplazarlas.`;
+    } else if (collisions.has(item)) {
+      item.reviewReason = 'Varios archivos del lote coinciden con esta misma canción; elige el archivo que corresponda y evita reemplazarla dos veces.';
+    } else if (item.match?.reason === 'coincidencia ambigua') {
+      item.reviewReason = 'El título coincide con varias canciones; comprueba también el artista antes de asociarlo.';
+    } else if (item.match?.reason === 'coincidencia probable; requiere confirmación') {
+      item.reviewReason = 'El nombre comparte palabras con una canción, pero la coincidencia no es suficientemente exacta. Comprueba el título completo y el artista.';
+    } else {
+      item.reviewReason = 'No se encontró una coincidencia exacta. Selecciona manualmente la canción correcta; los títulos largos y poco comunes no se asignarán a ciegas.';
+    }
+    needsReview.push(item);
+  });
+  let imported = 0;
+  const autoAssignedSongs = [];
+  for (const item of automatic) {
+    try {
+      const ok = await applyAssociatedLyrics(item.match.song, item.text, item.isSynced, item.file.name, { deferRender: true });
+      if (ok) { imported++; autoAssignedSongs.push(item.match.song); }
+      else { item.reviewReason = 'La coincidencia era clara, pero no se confirmó el guardado. Revísala manualmente.'; item.match = { song: null, reason: 'error de guardado', candidates: [item.match.song] }; needsReview.push(item); }
+    } catch (error) {
+      console.warn('No se pudo asociar automáticamente una letra:', error);
+      item.reviewReason = 'No se pudo confirmar el guardado. Revisa esta asociación manualmente.'; item.match = { song: null, reason: 'error de guardado', candidates: [item.match.song] }; needsReview.push(item);
+    }
+  }
+  const currentTrackWasAutoUpdated = automatic.some(item => item.match?.song === songList[currentIndex] && autoAssignedSongs.includes(item.match.song));
+  if (currentTrackWasAutoUpdated) syncAssociatedSongDisplay(songList[currentIndex]);
+  else renderPlaylist();
+  renderAssociatedFilesList();
+  if (imported) showToast(`${imported} archivo(s) sin letra previa se asociaron automáticamente por coincidencia exacta del título o archivo.`, 'success', 4500);
+  if (problems.length) {
+    const summary = problems.slice(0, 4).join(' · ');
+    showToast(`${problems.length} archivo(s) no se pudieron leer o no tienen un formato admitido: ${summary}${problems.length > 4 ? '…' : ''}`, 'warning', 8000);
+  }
+  if (needsReview.length) {
+    pendingLyricsOptimizationReview = { items: needsReview, autoImported: imported, autoAssignedSongs };
+    renderLyricsOptimizationReview();
+  } else if (!imported && !problems.length) {
+    showToast('No había archivos nuevos de letras para importar.', 'info', 3000);
+  }
+}
+function applyAssociatedLyrics(song, text, isSynced, fileName, options = {}) {
+  if (!song) return Promise.resolve(false);
+  const fields = ['lyrics', 'lrcLines', 'lyricsFormat', 'lyricsSourceFile', 'lyricsUpdatedAt'];
+  const previous = new Map(fields.map(field => [field, {
+    exists: Object.prototype.hasOwnProperty.call(song, field),
+    value: song[field]
+  }]));
+  const restorePreviousLyrics = () => {
+    fields.forEach(field => {
+      const saved = previous.get(field);
+      if (saved?.exists) song[field] = saved.value;
+      else delete song[field];
+    });
+    // Si el guardado falló después de actualizar la vista, devolver también la UI a su estado previo.
+    if (!options.deferRender) {
+      if (songList[currentIndex] === song) { displayLyrics(song.lyrics || ''); if (lyricsTextarea) lyricsTextarea.value = song.lyrics || ''; }
+      syncAssociatedSongDisplay(song);
+      renderAssociatedFilesList();
+    }
+  };
+  if (isSynced) {
+    const parsed = parseLrcText(text);
+    const hasTimedLines = parsed.some(line => line && line.time !== null && line.time !== undefined);
+    if (hasTimedLines) { song.lrcLines = parsed; song.lyrics = parsed.map(line => line.text).join('\n'); song.lyricsFormat = 'lrc'; }
+    else { song.lyrics = text.trim(); delete song.lrcLines; song.lyricsFormat = 'plain'; }
+  } else { song.lyrics = text.trim(); delete song.lrcLines; song.lyricsFormat = 'plain'; }
+  song.lyricsSourceFile = fileName || '';
+  song.lyricsUpdatedAt = Date.now();
+  let persistence;
+  try { persistence = Promise.resolve(updateSongInDB(song)); }
+  catch (error) { console.warn('No se pudo iniciar el guardado de la letra:', error); restorePreviousLyrics(); return Promise.resolve(false); }
+  persistence = persistence.then(ok => {
+    if (!ok) restorePreviousLyrics();
+    return !!ok;
+  }).catch(error => {
+    console.warn('No se pudo confirmar el guardado de la letra:', error);
+    restorePreviousLyrics();
+    return false;
+  });
+  if (!options.deferRender) {
+    if (songList[currentIndex] === song) { displayLyrics(song.lyrics); if (lyricsTextarea) lyricsTextarea.value = song.lyrics; }
+    syncAssociatedSongDisplay(song);
+    renderAssociatedFilesList();
+  }
+  return persistence;
+}
+function getAssociatedTextSelection() {
+  const selection = window.getSelection ? String(window.getSelection().toString() || '').trim() : '';
+  return selection.slice(0,160);
+}
+if (btnOpenAssociatedFiles) btnOpenAssociatedFiles.addEventListener('click', () => { playSFX('open'); openTrackToolsMenu(); });
+if (btnCloseTrackTools) btnCloseTrackTools.addEventListener('click', () => { playSFX('close'); closeTrackToolsMenu(); });
+if (modalTrackTools) modalTrackTools.addEventListener('click', event => { if (event.target === modalTrackTools) closeTrackToolsMenu(); });
+if (btnTrackToolLyrics) btnTrackToolLyrics.addEventListener('click', () => { playSFX('open'); closeTrackToolsMenu(); openAssociatedFilesManager('lyrics'); });
+if (btnTrackToolCover) btnTrackToolCover.addEventListener('click', () => { playSFX('open'); closeTrackToolsMenu(); openAssociatedFilesManager('cover'); });
+if (btnTrackToolAssociated) btnTrackToolAssociated.addEventListener('click', () => { playSFX('open'); closeTrackToolsMenu(); openAssociatedFilesManager('all'); });
+if (btnTrackToolLyricsOptimize && inputAuthenticateLyrics) {
+  btnTrackToolLyricsOptimize.addEventListener('click', () => {
+    playSFX('open');
+    closeTrackToolsMenu();
+    // El selector se abre sincrónicamente desde el clic para respetar el gesto del usuario.
+    inputAuthenticateLyrics.click();
+  });
+  inputAuthenticateLyrics.addEventListener('change', async event => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    await authenticateLyricsFiles(files);
+    renderAssociatedFilesList();
+    renderPlaylist();
+  });
+}
+if (btnCloseLyricsOptimizationReview) btnCloseLyricsOptimizationReview.addEventListener('click', closeLyricsOptimizationReview);
+if (btnCancelLyricsOptimizationReview) btnCancelLyricsOptimizationReview.addEventListener('click', closeLyricsOptimizationReview);
+if (modalLyricsOptimizationReview) modalLyricsOptimizationReview.addEventListener('click', event => { if (event.target === modalLyricsOptimizationReview) closeLyricsOptimizationReview(); });
+if (btnApplyLyricsOptimizationReview) btnApplyLyricsOptimizationReview.addEventListener('click', applyLyricsOptimizationReview);
+if (lyricsOptimizationReviewList) lyricsOptimizationReviewList.addEventListener('change', event => {
+  if (event.target?.matches?.('select[data-review-index]')) {
+    const row = event.target.closest('.lyrics-optimization-review-item');
+    const action = row?.querySelector('select[data-review-action]');
+    if (action) action.value = '';
+  }
+  updateLyricsOptimizationReviewControls();
+  if (lyricsOptimizationReviewFeedback) { lyricsOptimizationReviewFeedback.textContent = ''; lyricsOptimizationReviewFeedback.classList.remove('is-error'); }
+});
+if (btnCloseAssociatedFiles) btnCloseAssociatedFiles.addEventListener('click', closeAssociatedFilesManager);
+if (modalAssociatedFiles) modalAssociatedFiles.addEventListener('click', event => { if (event.target === modalAssociatedFiles) closeAssociatedFilesManager(); });
+if (associatedFilesSearch) associatedFilesSearch.addEventListener('input', renderAssociatedFilesList);
+if (btnCloseAssociatedTextConfirm) btnCloseAssociatedTextConfirm.addEventListener('click', closeAssociatedTextConfirmation);
+if (btnCancelAssociatedText) btnCancelAssociatedText.addEventListener('click', closeAssociatedTextConfirmation);
+if (modalAssociatedTextConfirm) modalAssociatedTextConfirm.addEventListener('click', event => { if (event.target === modalAssociatedTextConfirm) closeAssociatedTextConfirmation(); });
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  if (modalLyricsOptimizationReview?.classList.contains('active')) { event.preventDefault(); event.stopImmediatePropagation(); closeLyricsOptimizationReview(); }
+  else if (modalAssociatedTextConfirm?.classList.contains('active')) { event.preventDefault(); event.stopImmediatePropagation(); closeAssociatedTextConfirmation(); }
+  else if (modalAssociatedFiles?.classList.contains('active')) { event.preventDefault(); event.stopImmediatePropagation(); closeAssociatedFilesManager(); }
+}, true);
+if (btnUseSelectionTitle) btnUseSelectionTitle.addEventListener('mousedown', event => event.preventDefault());
+if (btnUseSelectionArtist) btnUseSelectionArtist.addEventListener('mousedown', event => event.preventDefault());
+if (btnUseSelectionTitle) btnUseSelectionTitle.addEventListener('click', () => { const selected = getAssociatedTextSelection(); if (selected && associatedConfirmTitle) associatedConfirmTitle.value = selected; else showToast('Primero selecciona palabras en la vista del archivo.', 'info'); });
+if (btnUseSelectionArtist) btnUseSelectionArtist.addEventListener('click', () => { const selected = getAssociatedTextSelection(); if (selected && associatedConfirmArtist) associatedConfirmArtist.value = selected; else showToast('Primero selecciona palabras en la vista del archivo.', 'info'); });
+if (btnConfirmAssociatedLyrics) btnConfirmAssociatedLyrics.addEventListener('click', () => {
+  const pending = pendingAssociatedTextImport; if (!pending?.song) { closeAssociatedTextConfirmation(); return; }
+  const song = pending.song;
+  const newTitle = associatedConfirmTitle?.value.trim(); const newArtist = associatedConfirmArtist?.value.trim();
+  if (newTitle) song.title = newTitle; if (newArtist) song.artist = newArtist;
+  applyAssociatedLyrics(song, pending.text, false, pending.file?.name || '');
+  updateSongInDB(song); closeAssociatedTextConfirmation(); renderPlaylist(); renderAssociatedFilesList();
+  showToast('Archivo guardado como letra normal. No se añadieron tiempos LR.', 'info', 2800);
+});
 
 function renderPlaylist() {
   if (!playlistEl) return;
@@ -4589,13 +7443,23 @@ function renderPlaylist() {
 
   let filtered = songList.filter(s => !s.isHidden);
   if (currentTab === 'favorites') filtered = filtered.filter(s => s.isFav);
+  filtered = sortSongsForLibrary(filtered);
 
   if (filtered.length === 0) {
     playlistEl.innerHTML = '<li class="empty-msg">Sin canciones disponibles</li>';
     return;
   }
 
+  let lastGroupedArtist = null;
   filtered.forEach((song) => {
+    if (librarySortMode === 'artist-group') {
+      const groupName = String(song.artist || 'Artista desconocido').trim() || 'Artista desconocido';
+      if (groupName !== lastGroupedArtist) {
+        const heading = document.createElement('li'); heading.className = 'library-artist-heading';
+        const headingText = document.createElement('span'); headingText.textContent = groupName; heading.appendChild(headingText);
+        playlistEl.appendChild(heading); lastGroupedArtist = groupName;
+      }
+    }
     const realIndex = songList.indexOf(song);
     const li = document.createElement('li');
     li.className = `playlist-item ${realIndex === currentIndex ? 'active' : ''}`;
@@ -4633,6 +7497,7 @@ function renderPlaylist() {
 function openModal(modal) {
   if (!modal) return;
   modal.classList.add('active');
+  modal.setAttribute('aria-hidden', 'false');
   // El Modo Cine oculta el resto de la aplicación. Si una acción abre un modal
   // reutilizado (Biblioteca, metadatos, playlist), habilitamos temporalmente la capa.
   if (document.body.classList.contains('cinema-exclusive-active')) {
@@ -4643,6 +7508,7 @@ function openModal(modal) {
 function closeModal(modal) {
   if (!modal) return;
   modal.classList.remove('active');
+  modal.setAttribute('aria-hidden', 'true');
   if (document.body.classList.contains('cinema-modal-open') && !document.querySelector('.modal-overlay.active')) {
     document.body.classList.remove('cinema-modal-open');
   }
@@ -5203,6 +8069,9 @@ function saveSongMetadata() {
   song.metadata = metadata;
   song.title = metadata.title || song.title || 'Canción sin título';
   song.artist = metadata.artist || song.artist || 'Artista desconocido';
+  // title/artist son campos visibles editables; originalFileName/sourceTitle/sourceArtist/identityKey
+  // se mantienen como identidad de origen para que al reimportar el audio se recupere el perfil.
+  ensureSongIdentityFields(song, song.fileBlob);
   updateSongInDB(song);
   if (songList[currentIndex] === song) {
     if (title) title.textContent = song.title;
@@ -5266,13 +8135,30 @@ if (btnDownloadSongFileInfo) btnDownloadSongFileInfo.addEventListener('click', (
 if (btnExportSongMetadata) btnExportSongMetadata.addEventListener('click', () => exportSongMetadata(selectedSongForMenu, false));
 if (btnExportSongMetadataInfo) btnExportSongMetadataInfo.addEventListener('click', () => exportSongMetadata(selectedSongForMenu, true));
 
-async function hardDeleteSong(song) {
+async function hardDeleteSong(song, { preserveData = false } = {}) {
   if (!song || song.id === undefined || song.id === null) {
     showToast('No se pudo eliminar la canción: falta su ID de IndexedDB.', 'error');
     return false;
   }
+  const audioOwner = String(song.accountId || GLASSTRACK_GUEST_ID);
+  const deletingFromProfile = String(activeProfileId || GLASSTRACK_GUEST_ID);
+  if (audioOwner !== deletingFromProfile) {
+    showToast('No se quitó el audio: esta canción pertenece a otro perfil y solo se muestra como recuperación temporal.', 'warning', 6000);
+    return false;
+  }
 
   try {
+    // Guardar el punto de datos antes de quitar el Blob de audio. La opción permanente
+    // elimina también el perfil separado; nunca se toca la base de datos de fondos.
+    ensureSongIdentityFields(song, song.fileBlob);
+    if (preserveData) {
+      await ensureSongAudioFingerprint(song);
+      const preserved = await saveSongProfile(song, { lastSongId: song.id, archived: true, archivedAt: new Date().toISOString() });
+      if (!preserved) {
+        showToast('No se quitó el audio: no se pudo confirmar la ficha secundaria de letras, portada y metadatos. Exporta un ZIP externo y vuelve a intentarlo.', 'error', 8500);
+        return false;
+      }
+    }
     // 1) Elimina físicamente el registro que contiene el Blob de audio.
     await new Promise((resolve, reject) => {
       if (!db) {
@@ -5282,17 +8168,21 @@ async function hardDeleteSong(song) {
 
       const storeNames = ["songs"];
       if (db.objectStoreNames.contains("charts")) storeNames.push("charts");
+      if (!preserveData && db.objectStoreNames.contains(SONG_PROFILES_STORE)) storeNames.push(SONG_PROFILES_STORE);
       const tx = db.transaction(storeNames, "readwrite");
       const store = tx.objectStore("songs");
       store.delete(song.id);
-      if (db.objectStoreNames.contains("charts")) {
-        tx.objectStore("charts").delete(song.id);
-      }
+      if (db.objectStoreNames.contains("charts")) tx.objectStore("charts").delete(song.id);
+      if (!preserveData && storeNames.includes(SONG_PROFILES_STORE)) tx.objectStore(SONG_PROFILES_STORE).delete(songProfileKey(song));
 
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error || new Error('Error eliminando la canción'));
       tx.onabort = () => reject(tx.error || new Error('Transacción abortada'));
     });
+
+    // B77: una eliminación permanente borra también la ficha secundaria; la opción
+    // «quitar audio y conservar datos» mantiene ambas copias de la ficha.
+    if (!preserveData) deleteSongProfileVault(song);
 
     // 2) Libera la URL temporal de memoria.
     if (song.url) {
@@ -5307,24 +8197,35 @@ async function hardDeleteSong(song) {
     if (deletedIndex > -1) {
       songList.splice(deletedIndex, 1);
     }
-    saveLibraryCountHint(activeProfileId, songList.length);
+    saveLibraryCountHint(activeProfileId, songList.length, { allowDecrease: true });
+    if (songList.length === 0) {
+      try {
+        localStorage.setItem('glasstrack_library_empty_confirmed_v1', 'true');
+        localStorage.setItem(profileEmptyConfirmedKey(activeProfileId), 'true');
+      } catch (_) {}
+      cancelPendingLibraryEmptyWarning();
+      clearResolvedLibrarySafetyWarning();
+    } else {
+      try {
+        localStorage.removeItem('glasstrack_library_empty_confirmed_v1');
+        localStorage.removeItem(profileEmptyConfirmedKey(activeProfileId));
+      } catch (_) {}
+    }
     refreshLibraryCountHint(activeProfileId).catch(() => {});
+    markAutoBackupDirty('canción eliminada');
 
-    // 4) Quita también la canción eliminada de todas las playlists guardadas.
-    Object.keys(playlists).forEach(name => {
-      const list = Array.isArray(playlists[name]) ? playlists[name] : [];
-      playlists[name] = list.filter(item => {
-        if (song.id !== undefined && item && item.id !== undefined) {
-          return item.id !== song.id;
-        }
-        return !(
-          item &&
-          item.title === song.title &&
-          item.artist === song.artist
-        );
+    // 4) Si se conservan los datos, las referencias de playlist quedan en espera para
+    // reconectarse con la nueva ID cuando se importe de nuevo el archivo original.
+    if (!preserveData) {
+      Object.keys(playlists).forEach(name => {
+        const list = Array.isArray(playlists[name]) ? playlists[name] : [];
+        playlists[name] = list.filter(item => {
+          if (song.id !== undefined && item && item.id !== undefined) return item.id !== song.id;
+          return !(item && item.title === song.title && item.artist === song.artist);
+        });
       });
-    });
-    savePlaylistsToStorage();
+      savePlaylistsToStorage();
+    }
 
     // 5) Mantén currentIndex consistente.
     if (songList.length === 0) {
@@ -5363,7 +8264,8 @@ async function hardDeleteSong(song) {
     selectedSongForMenu = null;
     renderPlaylist();
     renderHiddenList();
-    showToast(`"${song.title}" eliminada permanentemente.`, 'info');
+    markAutoBackupDirty(preserveData ? 'audio retirado; datos conservados' : 'canción eliminada permanentemente');
+    showToast(preserveData ? `Se quitó el audio de «${song.title}». Sus letras, portada y ajustes quedan guardados para volver a asociarlos.` : `«${song.title}» y sus datos guardados se eliminaron permanentemente.`, 'info', 5000);
     return true;
   } catch (error) {
     console.error('Error en hardDeleteSong:', error);
@@ -5372,22 +8274,46 @@ async function hardDeleteSong(song) {
   }
 }
 
+let pendingDeleteSong = null;
+const modalDeleteSongChoice = document.getElementById('modal-delete-song-choice');
+const btnDeleteSongKeepData = document.getElementById('btn-delete-song-keep-data');
+const btnDeleteSongPermanent = document.getElementById('btn-delete-song-permanent');
+const btnDeleteSongCancel = document.getElementById('btn-delete-song-cancel');
 if (optDeleteSong) {
-  optDeleteSong.addEventListener('click', async () => {
+  optDeleteSong.addEventListener('click', () => {
     playSFX('click');
     if (!selectedSongForMenu) return;
-
-    const song = selectedSongForMenu;
-    const confirmed = confirm(
-      `¿Eliminar permanentemente "${song.title}"?\n\nEl archivo se borrará de la biblioteca local y no podrá recuperarse desde Glasstrack.`
-    );
-
-    if (!confirmed) return;
-
+    pendingDeleteSong = selectedSongForMenu;
+    const titleEl = document.getElementById('delete-song-choice-title');
+    if (titleEl) titleEl.textContent = `¿Qué quieres hacer con «${pendingDeleteSong.title}»?`;
     closeModal(modalSongMenu);
-    await hardDeleteSong(song);
+    openModal(modalDeleteSongChoice);
   });
 }
+if (btnDeleteSongKeepData) btnDeleteSongKeepData.addEventListener('click', async () => {
+  if (!pendingDeleteSong) return;
+  const song = pendingDeleteSong;
+  btnDeleteSongKeepData.disabled = true;
+  try {
+    const saved = await hardDeleteSong(song, { preserveData: true });
+    if (saved) closeModal(modalDeleteSongChoice);
+  } finally { btnDeleteSongKeepData.disabled = false; pendingDeleteSong = null; }
+});
+if (btnDeleteSongPermanent) btnDeleteSongPermanent.addEventListener('click', async () => {
+  if (!pendingDeleteSong) return;
+  const song = pendingDeleteSong;
+  const confirmed = window.confirm(`Eliminar permanentemente «${song.title}» también borrará sus letras, sincronización, carátula personalizada y punto de datos. Esta acción no se puede deshacer sin un respaldo. ¿Continuar?`);
+  if (!confirmed) return;
+  btnDeleteSongPermanent.disabled = true;
+  try {
+    const deleted = await hardDeleteSong(song, { preserveData: false });
+    if (deleted) closeModal(modalDeleteSongChoice);
+  } finally { btnDeleteSongPermanent.disabled = false; pendingDeleteSong = null; }
+});
+if (btnDeleteSongCancel) btnDeleteSongCancel.addEventListener('click', () => { pendingDeleteSong = null; closeModal(modalDeleteSongChoice); });
+const btnDeleteSongCancelBottom = document.getElementById('btn-delete-song-cancel-bottom');
+if (btnDeleteSongCancelBottom) btnDeleteSongCancelBottom.addEventListener('click', () => { pendingDeleteSong = null; closeModal(modalDeleteSongChoice); });
+if (modalDeleteSongChoice) modalDeleteSongChoice.addEventListener('click', event => { if (event.target === modalDeleteSongChoice) { pendingDeleteSong = null; closeModal(modalDeleteSongChoice); } });
 
 if (optAddToPlaylist) {
   optAddToPlaylist.addEventListener('click', () => {
@@ -5446,22 +8372,53 @@ if (toggleSFX) {
   });
 }
 
-function resetInterfaceSettingsPreservingLibrary() {
-  // Restablecer el aspecto no debe cerrar/desvincular la cuenta ni ocultar la biblioteca.
-  // Las canciones viven en IndexedDB; estas claves son la identidad usada para encontrarlas.
+async function resetInterfaceSettingsPreservingLibrary() {
+  // B87: el restablecimiento de fábrica afecta a preferencias visuales, no a songs,
+  // songProfiles, charts, cuentas, playlists ni respaldos temporales ya configurados.
+  let connection = db;
+  if (!connection || !connection.objectStoreNames || !connection.objectStoreNames.contains('settings')) {
+    connection = await reconnectMusicPlayerDatabase();
+  }
+  if (!connection || !connection.objectStoreNames.contains('settings')) {
+    throw new Error('No se pudo abrir el almacén de ajustes; no se aplicó un restablecimiento parcial.');
+  }
+
+  // Borrar las preferencias de apariencia almacenadas como blobs. No vaciar el store entero,
+  // porque también contiene configuración del respaldo temporal y datos de otras funciones.
+  await new Promise((resolve, reject) => {
+    let tx;
+    try {
+      tx = connection.transaction(['settings'], 'readwrite');
+      const store = tx.objectStore('settings');
+      store.delete('background');
+      store.delete('visualModeSticker');
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error('No se pudieron restablecer los fondos personalizados.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló el restablecimiento de apariencia.'));
+    } catch (error) { reject(error); }
+  });
+
   const exactKeysToKeep = new Set([
     GLASSTRACK_ACCOUNTS_KEY,
+    GLASSTRACK_ACCOUNTS_CORRUPT_BACKUP_KEY,
     GLASSTRACK_ACTIVE_PROFILE_KEY,
     GLASSTRACK_SESSION_KEY,
     GLASSTRACK_INITIALIZED_KEY,
     'glasstrack_library_had_songs_v1',
     'glasstrack_storage_persisted',
+    'glasstrack_library_empty_confirmed_v1',
+    GLASSTRACK_LIBRARY_SAFETY_WARNING_KEY,
     'playlistsDB', 'listeningStats', 'totalPlayedSeconds', 'concludorChain'
   ]);
   const keysToKeep = key => {
     if (exactKeysToKeep.has(key)) return true;
-    if (key.startsWith('glasstrackAccount')) return true; // compatibilidad con cuentas antiguas
+    if (key.startsWith('glasstrackAccount')) return true;
     if (key.startsWith(GLASSTRACK_LIBRARY_COUNT_PREFIX)) return true;
+    if (key.startsWith(GLASSTRACK_SONG_VAULT_PREFIX)) return true;
+    if (key.startsWith(GLASSTRACK_PROFILE_HAD_SONGS_PREFIX)) return true;
+    if (key.startsWith(GLASSTRACK_PROFILE_EMPTY_CONFIRMED_PREFIX)) return true;
+    if ([AUTO_BACKUP_DIRECTORY_KEY, AUTO_BACKUP_ENABLED_KEY, AUTO_BACKUP_INTERVAL_KEY, AUTO_BACKUP_LAST_SUCCESS_KEY, GLASSTRACK_LIBRARY_SAFETY_WARNING_TYPE_KEY, 'glasstrack_storage_persistence_notice_v1'].includes(key)) return true;
+    if (key.startsWith(AUTO_BACKUP_STATE_PREFIX)) return true;
     return /^glasstrack\.profile\..+\.(playlistsDB|listeningStats|totalPlayedSeconds|concludorChain)$/.test(key);
   };
   const keys = [];
@@ -5473,14 +8430,161 @@ function resetInterfaceSettingsPreservingLibrary() {
     try { localStorage.removeItem(key); }
     catch (error) { console.warn('No se pudo restablecer una preferencia:', key, error); }
   });
+
+  // Asegurar que no quede una bandera obsoleta bloqueando la restauración tras un reset.
+  try {
+    localStorage.removeItem('glasstrackBackgroundRemovedByUser');
+    localStorage.removeItem('glasstrack_custom_background_had_v1');
+    localStorage.removeItem('glasstrack_custom_background_type_v1');
+    localStorage.removeItem('glasstrackB31BackgroundMode');
+  } catch (_) {}
+  return true;
 }
 
 if (btnFactoryReset) {
-  btnFactoryReset.addEventListener('click', () => {
+  let factoryResetInProgress = false;
+  btnFactoryReset.addEventListener('click', async () => {
+    if (factoryResetInProgress) return;
     playSFX('click');
-    if (confirm("¿Restablecer la apariencia y las preferencias? La biblioteca musical, las cuentas y las playlists se conservarán.")) {
-      resetInterfaceSettingsPreservingLibrary();
+    if (!confirm('¿Restablecer la apariencia y las preferencias a sus valores por defecto? Se quitarán los fondos personalizados y la marca decorativa guardada. La biblioteca musical, sus datos, las cuentas, las playlists y los respaldos externos se conservarán.')) return;
+    factoryResetInProgress = true;
+    btnFactoryReset.setAttribute('aria-busy', 'true');
+    try {
+      await resetInterfaceSettingsPreservingLibrary();
+      showToast('Preferencias restablecidas. La biblioteca y las cuentas se conservaron.', 'success', 2800);
       location.reload();
+    } catch (error) {
+      console.error('B87: no se pudo completar el restablecimiento de fábrica:', error);
+      showToast(`No se completó el restablecimiento: ${error?.message || 'error de almacenamiento'}. No se borró la biblioteca.`, 'error', 7500);
+    } finally {
+      factoryResetInProgress = false;
+      btnFactoryReset.removeAttribute('aria-busy');
+    }
+  });
+}
+
+// B87: vaciado explícito de la biblioteca del perfil activo. No se invoca desde
+// un arranque vacío ni desde el restablecimiento de apariencia; exige confirmación doble.
+const btnEmptyProfileLibrary = document.getElementById('btn-empty-profile-library');
+if (btnEmptyProfileLibrary) {
+  let emptyProfileLibraryInProgress = false;
+  btnEmptyProfileLibrary.addEventListener('click', async () => {
+    if (emptyProfileLibraryInProgress) return;
+    const targetProfile = String(activeProfileId || GLASSTRACK_GUEST_ID);
+    const profileLabel = targetProfile === GLASSTRACK_GUEST_ID
+      ? 'Invitado'
+      : String(currentAccount?.()?.name || 'perfil actual');
+    const confirmed = window.confirm(`¿Vaciar la biblioteca del perfil «${profileLabel}»? Se eliminarán los audios y las fichas de canciones de ese perfil, incluidas sus letras, carátulas personalizadas y datos asociados. Los demás perfiles, cuentas y respaldos externos no se eliminarán. Exporta un ZIP/JAR antes de continuar si necesitas recuperar esta información.`);
+    if (!confirmed) return;
+    const phrase = window.prompt('Confirmación final: escribe VACIAR para eliminar la biblioteca de este perfil. No se puede deshacer sin un respaldo.');
+    if (phrase !== 'VACIAR') {
+      showToast('No se vació la biblioteca: la confirmación final no coincide.', 'info', 3200);
+      return;
+    }
+
+    emptyProfileLibraryInProgress = true;
+    btnEmptyProfileLibrary.disabled = true;
+    try {
+      const connection = await reconnectMusicPlayerDatabase();
+      if (!connection.objectStoreNames.contains('songs')) throw new Error('No está disponible el almacén de canciones.');
+      const allSongs = await new Promise((resolve, reject) => {
+        let tx;
+        let request;
+        try {
+          tx = connection.transaction(['songs'], 'readonly');
+          request = tx.objectStore('songs').getAll();
+          request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result : []);
+          request.onerror = () => reject(request.error || new Error('No se pudo leer la lista real de canciones.'));
+          tx.onerror = () => reject(tx.error || new Error('Falló la lectura de la biblioteca.'));
+          tx.onabort = () => reject(tx.error || new Error('Se canceló la lectura de la biblioteca.'));
+        } catch (error) { reject(error); }
+      });
+      const songsToDelete = allSongs.filter(song => String(song.accountId || GLASSTRACK_GUEST_ID) === targetProfile);
+      if (!songsToDelete.length) {
+        showToast('No hay audios asignados a este perfil. No se borró ningún dato de otros perfiles.', 'info', 4500);
+        return;
+      }
+
+      let profileRecords = [];
+      if (connection.objectStoreNames.contains(SONG_PROFILES_STORE)) {
+        profileRecords = await new Promise((resolve, reject) => {
+          let tx;
+          let request;
+          try {
+            tx = connection.transaction([SONG_PROFILES_STORE], 'readonly');
+            request = tx.objectStore(SONG_PROFILES_STORE).getAll();
+            request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result : []);
+            request.onerror = () => reject(request.error || new Error('No se pudo leer el registro de letras y metadatos.'));
+            tx.onerror = () => reject(tx.error || new Error('Falló la lectura de los datos asociados.'));
+            tx.onabort = () => reject(tx.error || new Error('Se canceló la lectura de los datos asociados.'));
+          } catch (error) { reject(error); }
+        });
+      }
+      // Incluir tanto las fichas leídas de IndexedDB como las que solo existan en la bóveda secundaria.
+      const allProfileRecords = mergeSongProfileLists(readSongProfilesFromVault(), profileRecords);
+      const profilesToDelete = allProfileRecords.filter(record => {
+        const keyOwner = String(record.profileKey || '').split('::')[0];
+        return String(record.accountId || keyOwner || GLASSTRACK_GUEST_ID) === targetProfile;
+      });
+      const storeNames = ['songs'];
+      if (connection.objectStoreNames.contains('charts')) storeNames.push('charts');
+      if (connection.objectStoreNames.contains(SONG_PROFILES_STORE)) storeNames.push(SONG_PROFILES_STORE);
+      await new Promise((resolve, reject) => {
+        let tx;
+        try {
+          tx = connection.transaction(storeNames, 'readwrite');
+          const songsStore = tx.objectStore('songs');
+          const chartsStore = storeNames.includes('charts') ? tx.objectStore('charts') : null;
+          const profilesStore = storeNames.includes(SONG_PROFILES_STORE) ? tx.objectStore(SONG_PROFILES_STORE) : null;
+          songsToDelete.forEach(song => {
+            songsStore.delete(song.id);
+            if (chartsStore) chartsStore.delete(song.id);
+          });
+          profilesToDelete.forEach(record => { if (record.profileKey && profilesStore) profilesStore.delete(record.profileKey); });
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error || new Error('No se pudo confirmar el borrado del perfil.'));
+          tx.onabort = () => reject(tx.error || new Error('Se canceló el borrado del perfil.'));
+        } catch (error) { reject(error); }
+      });
+
+      // Quitar las bóvedas secundarias y URLs temporales solo después del commit de IndexedDB.
+      profilesToDelete.forEach(record => { if (record.profileKey) { try { localStorage.removeItem(songVaultStorageKey(record.profileKey)); } catch (_) {} } });
+      songsToDelete.forEach(song => {
+        try { deleteSongProfileVault(song); } catch (_) {}
+        const inMemory = songList.find(item => String(item.id) === String(song.id));
+        if (inMemory?.url) { try { URL.revokeObjectURL(inMemory.url); } catch (_) {} }
+      });
+      const deletedIds = new Set(songsToDelete.map(song => String(song.id)));
+      const deletedIdentityKeys = new Set([
+        ...songsToDelete.map(song => String(song.identityKey || '')),
+        ...profilesToDelete.map(record => String(record.identityKey || ''))
+      ].filter(Boolean));
+      Object.keys(playlists || {}).forEach(name => {
+        const entries = Array.isArray(playlists[name]) ? playlists[name] : [];
+        playlists[name] = entries.filter(entry => {
+          if (!entry) return false;
+          if (entry.id !== undefined && deletedIds.has(String(entry.id))) return false;
+          if (entry.identityKey && deletedIdentityKeys.has(String(entry.identityKey))) return false;
+          return true;
+        });
+      });
+      savePlaylistsToStorage();
+      saveLibraryCountHint(targetProfile, 0, { allowDecrease: true });
+      try {
+        localStorage.setItem(profileEmptyConfirmedKey(targetProfile), 'true');
+        if (targetProfile === GLASSTRACK_GUEST_ID) localStorage.setItem('glasstrack_library_empty_confirmed_v1', 'true');
+      } catch (_) {}
+      cancelPendingLibraryEmptyWarning();
+      clearResolvedLibrarySafetyWarning();
+      markAutoBackupDirty('biblioteca vaciada explícitamente por el usuario');
+      await loadStoredSongs();
+      showToast(`Biblioteca del perfil «${profileLabel}» vaciada: ${songsToDelete.length} audio(s) eliminados. Otros perfiles y respaldos externos se conservaron.`, 'success', 6500);
+    } catch (error) {
+      console.error('B87: no se pudo vaciar la biblioteca del perfil:', error);
+      showToast(`No se vació la biblioteca: ${error?.message || 'fallo de almacenamiento'}. Los datos no confirmados se conservaron.`, 'error', 8000);
+    } finally {
+      emptyProfileLibraryInProgress = false;
+      btnEmptyProfileLibrary.disabled = false;
     }
   });
 }
@@ -5633,6 +8737,61 @@ function normalizeB31Hex(value, fallback = '#ffffff') {
   return /^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value) : fallback;
 }
 
+function syncManualAccentControls() {
+  const group = document.getElementById('interface-color-presets');
+  const dynamicEnabled = !!(toggleDynamicColor && toggleDynamicColor.checked);
+  if (group) {
+    group.classList.toggle('is-manual-disabled', dynamicEnabled);
+    group.setAttribute('aria-disabled', dynamicEnabled ? 'true' : 'false');
+    group.querySelectorAll('button.color-dot').forEach(button => { button.disabled = dynamicEnabled; });
+  }
+  if (inputCustomColor) inputCustomColor.disabled = dynamicEnabled;
+}
+
+function applyWindowSurfaceTheme(color, strength, persist = false) {
+  const safeColor = normalizeB31Hex(color, '#252a38');
+  const rawStrength = Number(strength);
+  const safeStrength = Number.isFinite(rawStrength) ? Math.max(0, Math.min(50, rawStrength)) : 25;
+  const smartActive = !!(toggleWindowSurfaceSmart && toggleWindowSurfaceSmart.checked);
+  // La intensidad se convierte en tinte, no en una mezcla contra un fondo casi opaco.
+  const tintAlpha = Math.max(0, Math.min(18, safeStrength * 0.36));
+  document.documentElement.style.setProperty('--gt-window-surface-color', safeColor);
+  document.documentElement.style.setProperty('--gt-window-surface-strength', `${safeStrength}%`);
+  document.documentElement.style.setProperty('--gt-window-surface-tint-alpha', `${tintAlpha.toFixed(1)}%`);
+  document.body.classList.toggle('gt-window-surface-customized', safeStrength > 0 || smartActive);
+  if (inputWindowSurfaceColor) inputWindowSurfaceColor.value = safeColor;
+  if (inputWindowSurfaceStrength) inputWindowSurfaceStrength.value = String(safeStrength);
+  if (windowSurfaceStrengthValue) windowSurfaceStrengthValue.textContent = `${Math.round(safeStrength)}%`;
+  if (windowSurfacePreview) {
+    windowSurfacePreview.style.background = `color-mix(in srgb, ${safeColor} ${tintAlpha.toFixed(1)}%, rgba(18,20,29,.16))`;
+    windowSurfacePreview.style.borderColor = `color-mix(in srgb, ${safeColor} ${Math.max(12, tintAlpha)}%, var(--card-border))`;
+  }
+  if (persist) {
+    try {
+      // No guardar la carátula actual como si fuera el color manual elegido por el usuario.
+      if (!smartActive) localStorage.setItem('glasstrackWindowSurfaceColor', safeColor);
+      localStorage.setItem('glasstrackWindowSurfaceStrength', String(safeStrength));
+    } catch (_) {}
+  }
+}
+
+(function restoreWindowSurfaceTheme() {
+  let color = '#252a38';
+  let strength = 25;
+  try {
+    color = localStorage.getItem('glasstrackWindowSurfaceColor') || color;
+    const savedStrength = localStorage.getItem('glasstrackWindowSurfaceStrength');
+    if (savedStrength !== null && Number.isFinite(Number(savedStrength))) strength = Number(savedStrength);
+  } catch (_) {}
+  applyWindowSurfaceTheme(color, strength, false);
+})();
+[inputWindowSurfaceColor, inputWindowSurfaceStrength].forEach(control => {
+  if (!control) return;
+  const apply = () => applyWindowSurfaceTheme(inputWindowSurfaceColor?.value || '#252a38', inputWindowSurfaceStrength?.value ?? 25, true);
+  control.addEventListener('input', apply);
+  control.addEventListener('change', apply);
+});
+
 async function applyB31DynamicInterfaceColor(src) {
   if (!toggleDynamicColor || toggleDynamicColor.checked !== true) return;
   if (localStorage.getItem('glasstrackDynamicColor') !== 'true') return;
@@ -5684,6 +8843,7 @@ async function applyB31DynamicInterfaceColor(src) {
     document.documentElement.style.setProperty('--primary-color', hex);
     document.documentElement.style.setProperty('--accent-color', hex);
     document.querySelectorAll('.color-dot[data-color]').forEach(d => d.classList.remove('active'));
+    if (typeof syncMiniPlayer === 'function') syncMiniPlayer(true);
   } catch (_) {
     // Imágenes remotas sin CORS pueden no permitir lectura de píxeles; se conserva el color actual.
   } finally {
@@ -5694,22 +8854,26 @@ async function applyB31DynamicInterfaceColor(src) {
 if (toggleDynamicColor) {
   const savedDynamic = localStorage.getItem('glasstrackDynamicColor');
   if (savedDynamic !== null) toggleDynamicColor.checked = savedDynamic === 'true';
+  else localStorage.setItem('glasstrackDynamicColor', toggleDynamicColor.checked ? 'true' : 'false');
 
   toggleDynamicColor.addEventListener('change', () => {
     playSFX('click');
     const enabled = toggleDynamicColor.checked === true;
     localStorage.setItem('glasstrackDynamicColor', enabled ? 'true' : 'false');
     localStorage.setItem('glasstrackDynamicColorExplicit', 'true');
+    syncManualAccentControls();
     if (enabled && cover && cover.src) applyB31DynamicInterfaceColor(cover.src);
     else {
       const savedManual = normalizeB31Hex(localStorage.getItem('glasstrackAccentColor'), '#ffffff');
       document.documentElement.style.setProperty('--primary-color', savedManual);
       document.documentElement.style.setProperty('--accent-color', savedManual);
-      const isPreset = [...document.querySelectorAll('.color-dot[data-color]')].some(d => String(d.dataset.color).toLowerCase() === savedManual.toLowerCase());
-      document.querySelectorAll('.color-dot[data-color]').forEach(d => d.classList.toggle('active', String(d.dataset.color).toLowerCase() === savedManual.toLowerCase()));
-      if (!isPreset) document.querySelectorAll('.color-dot[data-color]').forEach(d => d.classList.remove('active'));
+      const isPreset = [...document.querySelectorAll('#interface-color-presets .color-dot[data-color]')].some(d => String(d.dataset.color).toLowerCase() === savedManual.toLowerCase());
+      document.querySelectorAll('#interface-color-presets .color-dot[data-color]').forEach(d => d.classList.toggle('active', String(d.dataset.color).toLowerCase() === savedManual.toLowerCase()));
+      if (!isPreset) document.querySelectorAll('#interface-color-presets .color-dot[data-color]').forEach(d => d.classList.remove('active'));
     }
   });
+  syncManualAccentControls();
+  if (toggleDynamicColor.checked && cover && cover.src) applyB31DynamicInterfaceColor(cover.src);
 }
 
 // Los presets / color personalizado usan la función manual existente.
@@ -5738,9 +8902,9 @@ if (cover) {
     if (localStorage.getItem('glasstrackDynamicColor') === 'true') {
       applyB31DynamicInterfaceColor(source);
     }
-    if (getB31BackgroundMode() === 'dynamic') {
-      applyB31DynamicBackground(source);
-    }
+    const backgroundMode = getB31BackgroundMode();
+    if (backgroundMode === 'dynamic') applyB31DynamicBackground(source);
+    else if (backgroundMode === 'cover-blur') applyB31CoverBlurBackground(source);
   });
 }
 
@@ -5830,7 +8994,26 @@ function validB31Hex(value, fallback) {
 }
 function getB31BackgroundMode() {
   const raw = localStorage.getItem('glasstrackB31BackgroundMode');
-  return ['stored', 'solid', 'gradient', 'dynamic'].includes(raw) ? raw : 'stored';
+  return ['stored', 'solid', 'gradient', 'dynamic', 'cover-blur'].includes(raw) ? raw : 'stored';
+}
+
+function applyB31CoverBlurBackground(src) {
+  if (!bgCustomImage || !src) return;
+  const source = String(src);
+  try {
+    const cssImage = `url(${JSON.stringify(source)})`;
+    // La textura se pinta en ::before, que puede moverse sin transformar/filtrar
+    // el contenedor de pantalla completa ni sus capas vecinas.
+    bgCustomImage.style.setProperty('--b31-cover-background-image', cssImage);
+    // No duplicar la data URL en background-image y en la variable CSS: conserva memoria.
+    bgCustomImage.style.backgroundImage = '';
+    bgCustomImage.style.backgroundSize = 'cover';
+    bgCustomImage.style.backgroundPosition = 'center center';
+    bgCustomImage.style.display = 'block';
+    bgCustomImage.style.opacity = '1';
+    if (bgVideo) { bgVideo.classList.add('bg-video-hidden'); bgVideo.pause(); }
+    document.body.classList.add('b31-background-customized');
+  } catch (_) {}
 }
 
 function applyB31BackgroundVars() {
@@ -5875,6 +9058,7 @@ function hideStoredBackgroundLayers() {
   if (bgCustomImage) {
     bgCustomImage.style.display = 'none';
     bgCustomImage.style.backgroundImage = '';
+    bgCustomImage.style.removeProperty('--b31-cover-background-image');
   }
   if (bgVideo) {
     bgVideo.classList.add('bg-video-hidden');
@@ -5917,12 +9101,76 @@ function applyB31DynamicBackground(src) {
   image.src = source;
 }
 
+const COVER_BG_ANIMATIONS = new Set(['none', 'rotate', 'breathe', 'pulse', 'drift']);
+const COVER_BG_ANIMATION_LABELS = { none: 'Estática', rotate: 'Rotación suave', breathe: 'Respiración lenta', pulse: 'Pulso de iluminación', drift: 'Desplazamiento ambiental' };
+function setCoverBgAnimation(mode, intensity, persist = false) {
+  const safeMode = COVER_BG_ANIMATIONS.has(mode) ? mode : 'none';
+  const rawIntensity = Number(intensity);
+  const safeIntensity = Number.isFinite(rawIntensity) ? Math.max(0, Math.min(100, rawIntensity)) : 30;
+  const duration = Math.max(18, 34 - safeIntensity * 0.16);
+  document.body.classList.remove('b31-cover-motion-rotate', 'b31-cover-motion-breathe', 'b31-cover-motion-pulse', 'b31-cover-motion-drift');
+  if (safeMode !== 'none') document.body.classList.add(`b31-cover-motion-${safeMode}`);
+  document.documentElement.style.setProperty('--b31-cover-motion-duration', `${duration.toFixed(1)}s`);
+  document.documentElement.style.setProperty('--b31-cover-motion-strength', (safeIntensity / 100).toFixed(2));
+  if (selectCoverBgAnimation) selectCoverBgAnimation.value = safeMode;
+  if (inputCoverBgAnimationIntensity) inputCoverBgAnimationIntensity.value = String(safeIntensity);
+  if (coverBgAnimationIntensityValue) coverBgAnimationIntensityValue.textContent = `${Math.round(safeIntensity)}%`;
+  if (coverBgAnimationStatus) coverBgAnimationStatus.textContent = COVER_BG_ANIMATION_LABELS[safeMode];
+  if (persist) {
+    try {
+      localStorage.setItem('glasstrackB31CoverBackgroundAnimation', safeMode);
+      localStorage.setItem('glasstrackB31CoverBackgroundAnimationIntensity', String(safeIntensity));
+    } catch (_) {}
+  }
+}
+(function restoreCoverBgAnimation() {
+  let mode = 'none';
+  let intensity = 30;
+  try {
+    const savedMode = localStorage.getItem('glasstrackB31CoverBackgroundAnimation');
+    const savedIntensity = localStorage.getItem('glasstrackB31CoverBackgroundAnimationIntensity');
+    if (savedMode) mode = savedMode;
+    if (savedIntensity !== null && Number.isFinite(Number(savedIntensity))) intensity = Number(savedIntensity);
+  } catch (_) {}
+  setCoverBgAnimation(mode, intensity, false);
+})();
+function syncCoverBgAnimationControls(mode = getB31BackgroundMode()) {
+  if (coverBgAnimationControls) coverBgAnimationControls.classList.toggle('hidden', mode !== 'cover-blur');
+}
+if (selectCoverBgAnimation) {
+  selectCoverBgAnimation.addEventListener('change', () => setCoverBgAnimation(selectCoverBgAnimation.value, inputCoverBgAnimationIntensity?.value ?? 30, true));
+}
+if (inputCoverBgAnimationIntensity) {
+  const update = () => setCoverBgAnimation(selectCoverBgAnimation?.value || 'none', inputCoverBgAnimationIntensity.value, true);
+  inputCoverBgAnimationIntensity.addEventListener('input', update);
+  inputCoverBgAnimationIntensity.addEventListener('change', update);
+}
+if (btnOpenCoverBgAnimation && modalCoverBgAnimation) {
+  btnOpenCoverBgAnimation.addEventListener('click', () => {
+    if (getB31BackgroundMode() !== 'cover-blur') return;
+    playSFX('open');
+    openModal(modalCoverBgAnimation);
+  });
+}
+if (btnCloseCoverBgAnimation && modalCoverBgAnimation) btnCloseCoverBgAnimation.addEventListener('click', () => { playSFX('close'); closeModal(modalCoverBgAnimation); });
+if (btnSaveCoverBgAnimation && modalCoverBgAnimation) btnSaveCoverBgAnimation.addEventListener('click', () => {
+  setCoverBgAnimation(selectCoverBgAnimation?.value || 'none', inputCoverBgAnimationIntensity?.value ?? 30, true);
+  playSFX('click');
+  closeModal(modalCoverBgAnimation);
+});
+if (modalCoverBgAnimation) modalCoverBgAnimation.addEventListener('click', event => {
+  if (event.target === modalCoverBgAnimation) { playSFX('close'); closeModal(modalCoverBgAnimation); }
+});
+
 function setB31BackgroundMode(mode, options = {}) {
-  const safeMode = ['stored', 'solid', 'gradient', 'dynamic'].includes(mode) ? mode : 'stored';
+  const wasCoverBlur = document.body.classList.contains('b31-bg-cover-blur');
+  const safeMode = ['stored', 'solid', 'gradient', 'dynamic', 'cover-blur'].includes(mode) ? mode : 'stored';
   localStorage.setItem('glasstrackB31BackgroundMode', safeMode);
-  document.body.classList.remove('b31-bg-solid', 'b31-bg-gradient', 'b31-bg-dynamic');
+  document.body.classList.remove('b31-bg-solid', 'b31-bg-gradient', 'b31-bg-dynamic', 'b31-bg-cover-blur');
+  syncCoverBgAnimationControls(safeMode);
 
   if (safeMode === 'stored') {
+    if (wasCoverBlur) hideStoredBackgroundLayers();
     document.body.style.removeProperty('background');
     // Si el usuario ya tocó los ajustes avanzados, el fondo subido puede seguir
     // usando esos filtros; de lo contrario se conserva exactamente el comportamiento B30.
@@ -5933,9 +9181,12 @@ function setB31BackgroundMode(mode, options = {}) {
     document.body.classList.add('b31-background-customized', `b31-bg-${safeMode}`);
     hideStoredBackgroundLayers();
     applyB31BackgroundVars();
+    const currentCover = songList[currentIndex]?.cover || cover?.src;
     if (safeMode === 'dynamic') {
-      const currentCover = songList[currentIndex]?.cover || cover?.src;
       if (currentCover) applyB31DynamicBackground(currentCover);
+    } else if (safeMode === 'cover-blur') {
+      if (currentCover) applyB31CoverBlurBackground(currentCover);
+      else if (bgCustomImage) bgCustomImage.style.display = 'none';
     }
   }
 
@@ -5960,11 +9211,15 @@ function setB31BackgroundMode(mode, options = {}) {
   if (selectBgMode) selectBgMode.value = getB31BackgroundMode();
 
   const mode = getB31BackgroundMode();
+  syncCoverBgAnimationControls(mode);
   if (mode !== 'stored') setB31BackgroundMode(mode, { silent: true });
 })();
 
 if (selectBgMode) {
-  selectBgMode.addEventListener('change', e => setB31BackgroundMode(e.target.value));
+  selectBgMode.addEventListener('change', e => {
+    setB31BackgroundMode(e.target.value);
+    syncCoverBgAnimationControls(e.target.value);
+  });
 }
 
 [ inputBgSolidColor, inputBgGradientA, inputBgGradientB, selectBgGradientDirection, inputBgDarken, inputBgBlur, inputBgSaturation ].forEach(el => {
@@ -5987,14 +9242,17 @@ if (inputBgImage) {
   inputBgImage.addEventListener('change', e => {
     const file = e.target.files && e.target.files[0];
     if (!file || !bgCustomImage || !bgVideo) return;
-    localStorage.removeItem(BG_REMOVED_FLAG);
-    localStorage.setItem('glasstrackB31BackgroundMode', 'stored');
-    if (selectBgMode) selectBgMode.value = 'stored';
     bgCustomImage.style.backgroundImage = `url('${URL.createObjectURL(file)}')`;
     bgCustomImage.style.display = 'block';
     bgVideo.classList.add('bg-video-hidden');
     bgVideo.pause();
-    saveBackgroundToDB('image', file);
+    saveBackgroundToDB('image', file).then(() => {
+      setB31BackgroundMode('stored', { silent: true });
+      showToast('Imagen de fondo guardada correctamente.', 'success', 2200);
+    }).catch(error => {
+      console.error('No se pudo guardar la imagen de fondo:', error);
+      showToast('La imagen se aplicó solo en esta sesión: IndexedDB no confirmó el guardado. Intenta guardarla de nuevo antes de cerrar.', 'error', 7500);
+    });
   });
 }
 
@@ -6002,14 +9260,17 @@ if (inputBgVideo) {
   inputBgVideo.addEventListener('change', e => {
     const file = e.target.files && e.target.files[0];
     if (!file || !bgVideo || !bgCustomImage) return;
-    localStorage.removeItem(BG_REMOVED_FLAG);
-    localStorage.setItem('glasstrackB31BackgroundMode', 'stored');
-    if (selectBgMode) selectBgMode.value = 'stored';
     bgVideo.src = URL.createObjectURL(file);
     bgVideo.classList.remove('bg-video-hidden');
     bgVideo.play().catch(() => {});
     bgCustomImage.style.display = 'none';
-    saveBackgroundToDB('video', file);
+    saveBackgroundToDB('video', file).then(() => {
+      setB31BackgroundMode('stored', { silent: true });
+      showToast('Vídeo de fondo guardado correctamente.', 'success', 2200);
+    }).catch(error => {
+      console.error('No se pudo guardar el vídeo de fondo:', error);
+      showToast('El vídeo se reproduce temporalmente, pero no se guardó. Intenta de nuevo y conserva una copia del archivo original.', 'error', 7500);
+    });
   });
 }
 
@@ -6026,22 +9287,52 @@ if (btnRemoveBg) {
       try {
         const tx = db.transaction(['settings'], 'readwrite');
         tx.objectStore('settings').delete('background');
-      } catch (error) { console.warn('No se pudo eliminar el fondo guardado:', error); }
+        tx.oncomplete = () => {
+          try {
+            localStorage.removeItem('glasstrack_custom_background_had_v1');
+            localStorage.removeItem('glasstrack_custom_background_type_v1');
+          } catch (_) {}
+          markAutoBackupDirty('fondo eliminado');
+          showToast('Fondo eliminado. No se restaurará automáticamente.', 'success', 1800);
+        };
+        tx.onerror = () => showToast('El fondo se ocultó, pero no se confirmó su eliminación del almacenamiento.', 'warning', 6000);
+        tx.onabort = () => showToast('No se confirmó la eliminación del fondo en el almacenamiento.', 'warning', 6000);
+      } catch (error) {
+        console.warn('No se pudo eliminar el fondo guardado:', error);
+        showToast('El fondo se ocultó, pero no se pudo confirmar el cambio de almacenamiento.', 'warning', 6000);
+      }
+    } else {
+      showToast('El fondo se ocultó en pantalla, pero no se pudo acceder al almacenamiento local.', 'warning', 6000);
     }
-    showToast('Fondo eliminado. No se restaurará automáticamente.', 'success', 1800);
   });
 }
 
 // Guarda el fondo (imagen o video) en IndexedDB para que no se pierda al recargar.
 function saveBackgroundToDB(type, file) {
-  localStorage.removeItem(BG_REMOVED_FLAG);
-  if (!db || !db.objectStoreNames.contains('settings')) return;
-  try {
-    const transaction = db.transaction(['settings'], 'readwrite');
-    transaction.objectStore('settings').put({ key: 'background', type, blob: file });
-  } catch (_) {}
+  return new Promise((resolve, reject) => {
+    if (!file) { reject(new Error('No se recibió ningún archivo de fondo.')); return; }
+    if (!db || !db.objectStoreNames.contains('settings')) {
+      reject(new Error('El almacenamiento local todavía no está listo. No se confirmó el guardado del fondo.'));
+      return;
+    }
+    let transaction;
+    try {
+      transaction = db.transaction(['settings'], 'readwrite');
+      transaction.objectStore('settings').put({ key: 'background', type, blob: file, savedAt: Date.now() });
+      transaction.oncomplete = () => {
+        try {
+          localStorage.removeItem(BG_REMOVED_FLAG);
+          localStorage.setItem('glasstrack_custom_background_had_v1', 'true');
+          localStorage.setItem('glasstrack_custom_background_type_v1', type === 'video' ? 'video' : 'image');
+        } catch (_) {}
+        markAutoBackupDirty('fondo personalizado');
+        resolve(true);
+      };
+      transaction.onerror = () => reject(transaction.error || new Error('IndexedDB rechazó el guardado del fondo.'));
+      transaction.onabort = () => reject(transaction.error || new Error('Se canceló el guardado del fondo. Comprueba el espacio de almacenamiento.'));
+    } catch (error) { reject(error); }
+  });
 }
-
 function loadStoredBackground() {
   if (!db || !db.objectStoreNames.contains('settings')) return;
   if (getB31BackgroundMode() !== 'stored') return;
@@ -6061,7 +9352,17 @@ function loadStoredBackground() {
       if (requestGeneration !== storedBackgroundLoadGeneration) return;
       if (getB31BackgroundMode() !== 'stored' || localStorage.getItem(BG_REMOVED_FLAG) === 'true') return;
       const entry = request.result;
-      if (!entry || !entry.blob || !bgVideo || !bgCustomImage) return;
+      if (!entry || !entry.blob) {
+        if (localStorage.getItem('glasstrack_custom_background_had_v1') === 'true' && localStorage.getItem(BG_REMOVED_FLAG) !== 'true') {
+          showToast('El fondo personalizado no aparece en el almacenamiento aunque antes estaba guardado. No pulses Quitar Fondo; revisa la copia/origen de Glasstrack y tus respaldos.', 'warning', 9000);
+        }
+        return;
+      }
+      try {
+        localStorage.setItem('glasstrack_custom_background_had_v1', 'true');
+        localStorage.setItem('glasstrack_custom_background_type_v1', entry.type === 'video' ? 'video' : 'image');
+      } catch (_) {}
+      if (!bgVideo || !bgCustomImage) return;
       const url = URL.createObjectURL(entry.blob);
       if (entry.type === 'video') {
         bgVideo.src = url;
@@ -6341,6 +9642,7 @@ window.addEventListener('keydown', (e) => {
     if (a !== activeAudio) return;
     const { duration, currentTime } = a;
     if (isNaN(duration)) return;
+    updateVehicleQueuePreview(a);
 
     if (!isSeekingMain) {
       if (progress) progress.style.width = `${(currentTime / duration) * 100}%`;
@@ -6381,43 +9683,64 @@ window.addEventListener('keydown', (e) => {
         if (lineIndex > lines.length - 1) lineIndex = lines.length - 1;
       }
 
-      lines.forEach((l, idx) => l.classList.toggle('active', idx === lineIndex));
-
+      // La línea activa solo cambia al cruzar su marca de tiempo. Evita recorrer
+      // toda la letra y alternar clases en cada evento timeupdate del audio.
       if (lineIndex !== lastLyricsLineIndex && lines[lineIndex]) {
+        if (lines[lastLyricsLineIndex]) lines[lastLyricsLineIndex].classList.remove('active');
+        lines[lineIndex].classList.add('active');
         lastLyricsLineIndex = lineIndex;
         if (!karaokeActive) autoScrollLyricsLine(lines[lineIndex]);
       }
 
       if (cinemaLyricsBody) {
         const cinemaLines = cinemaLyricsBody.querySelectorAll('.lyrics-line');
-        cinemaLines.forEach((l, idx) => l.classList.toggle('active', idx === lineIndex));
+        if (lineIndex !== lastCinemaRenderedLineIndex && cinemaLines[lineIndex]) {
+          if (cinemaLines[lastCinemaRenderedLineIndex]) cinemaLines[lastCinemaRenderedLineIndex].classList.remove('active');
+          cinemaLines[lineIndex].classList.add('active');
+          lastCinemaRenderedLineIndex = lineIndex;
+        }
         if (cinemaMode && cinemaMode.classList.contains('active') && lineIndex !== lastCinemaLyricsLineIndex && cinemaLines[lineIndex]) {
           lastCinemaLyricsLineIndex = lineIndex;
           autoScrollLyricsLine(cinemaLines[lineIndex]);
         }
       }
 
-      const karaokeBodies = [karaokeLyricsSimpleBody, karaokeLyricsCoverBody].filter(Boolean);
-      karaokeBodies.forEach((body) => {
-        const karaokeLines = body.querySelectorAll('.karaoke-line');
-        karaokeLines.forEach((line, idx) => {
-          line.classList.toggle('active', idx === lineIndex);
-          line.classList.toggle('karaoke-nearby', Math.abs(idx - lineIndex) === 1);
-          line.classList.toggle('karaoke-hidden-context', !karaokeShowNeighbors && idx !== lineIndex);
-          line.querySelectorAll('.karaoke-word').forEach(word => word.classList.remove('word-active'));
-        });
-        if (karaokeActive && karaokeLines[lineIndex]) {
-          updateKaraokeWords(karaokeLines[lineIndex], lineIndex, adjustedTime, lines.length, duration);
+      const karaokeLineChanged = lineIndex !== karaokeLastLineIndex;
+      karaokeLyricsScrollBodies.forEach((body) => {
+        const karaokeLines = getCachedKaraokeLines(body);
+        const activeLine = karaokeLines[lineIndex];
+        if (karaokeLineChanged) {
+          // Solo retocamos la línea anterior, la nueva y sus vecinas. Las demás
+          // conservan sus clases hasta que realmente cambie la posición.
+          const previousLine = karaokeLines[karaokeLastLineIndex];
+          if (previousLine && previousLine !== activeLine) {
+            getCachedKaraokeWords(previousLine).forEach(word => word.classList.remove('word-active'));
+            karaokeActiveWordIndexCache.set(previousLine, -1);
+          }
+          const candidates = new Set([
+            karaokeLastLineIndex - 1, karaokeLastLineIndex, karaokeLastLineIndex + 1,
+            lineIndex - 1, lineIndex, lineIndex + 1
+          ]);
+          candidates.forEach(idx => {
+            if (idx < 0 || idx >= karaokeLines.length) return;
+            const line = karaokeLines[idx];
+            line.classList.toggle('active', idx === lineIndex);
+            line.classList.toggle('karaoke-nearby', Math.abs(idx - lineIndex) === 1);
+            line.classList.toggle('karaoke-hidden-context', !karaokeShowNeighbors && idx !== lineIndex);
+          });
+        }
+        if (karaokeActive && activeLine) {
+          updateKaraokeWords(activeLine, lineIndex, adjustedTime, lines.length, duration);
           const isVisibleKaraokeBody = karaokeDisplayMode === 'cover'
             ? body === karaokeLyricsCoverBody
             : body === karaokeLyricsSimpleBody;
           const manualFollowResume = karaokeManualScrollUntil > 0 && Date.now() >= karaokeManualScrollUntil;
-          if (isVisibleKaraokeBody && karaokeAutoFollowEnabled && (lineIndex !== karaokeLastLineIndex || manualFollowResume)) {
+          if (isVisibleKaraokeBody && karaokeAutoFollowEnabled && (karaokeLineChanged || manualFollowResume)) {
             if (manualFollowResume) {
               karaokeManualScrollUntil = 0;
               if (btnKaraokeFollow) btnKaraokeFollow.classList.add('hidden');
             }
-            scrollKaraokeLineIntoView(body, karaokeLines[lineIndex]);
+            scrollKaraokeLineIntoView(body, activeLine);
           }
         }
       });
@@ -6710,6 +10033,7 @@ if (volumeSlider) {
     syncCinemaVolumeFill();
     if (externalMixerActive) applyExternalMixGains();
     else activeAudio.volume = e.target.value;
+    if (typeof syncMiniPlayer === 'function') syncMiniPlayer();
   });
 }
 if (cinemaVolumeSlider && volumeSlider) {
@@ -6959,7 +10283,14 @@ function appendDecoratedCharacter(container, char) {
     img.alt = char;
     img.draggable = false;
     img.loading = 'lazy';
-    img.onerror = function () { this.style.display = 'none'; };
+    img.decoding = 'async';
+    img.onerror = function () {
+      // Si falta una variante, conserva el carácter como texto en vez de dejar un hueco.
+      const fallback = document.createElement('span');
+      fallback.className = 'decorated-fallback';
+      fallback.textContent = this.alt || char;
+      this.replaceWith(fallback);
+    };
     container.appendChild(img);
     return;
   }
@@ -6970,9 +10301,12 @@ function appendDecoratedCharacter(container, char) {
   container.appendChild(fallback);
 }
 
-function createDecoratedWordElement(word) {
+function createDecoratedWordElement(word, karaokeWordIndex = null) {
   const wordSpan = document.createElement('span');
   wordSpan.className = 'karaoke-word decorated-word';
+  if (karaokeWordIndex !== null && karaokeWordIndex !== undefined) {
+    wordSpan.dataset.karaokeWordIndex = String(karaokeWordIndex);
+  }
   const wrapper = document.createElement('span');
   wrapper.className = 'decorated-lyrics-wrapper';
   for (const char of word) appendDecoratedCharacter(wrapper, char);
@@ -6987,10 +10321,31 @@ function getCinemaFirstWordTime(song = songList[currentIndex] || {}) {
   return timed ? Math.max(0, Number(timed.time)) : 0;
 }
 
+let b90TranslationPresentationTrackKey = null;
+function b90TrackPresentationKey(song) {
+  if (!song) return 'none';
+  const identity = song.id ?? song.identityKey ?? song.originalFileName ?? song.sourceFileName ?? `${song.artist || ''}|${song.title || ''}`;
+  return `${String(activeProfileId || 'guest')}|${String(identity || 'current')}`;
+}
+function b90ResetTranslationPresentationForTrack(song = songList[currentIndex]) {
+  const nextKey = b90TrackPresentationKey(song);
+  if (nextKey === b90TranslationPresentationTrackKey) return false;
+  b90TranslationPresentationTrackKey = nextKey;
+  // La traducción guardada de cada canción no se toca. Solo se reinicia su modo visual.
+  lyricsTranslationDisplayMode = 0;
+  try { localStorage.setItem(GLASSTRACK_LYRICS_TRANSLATION_MODE_KEY, '0'); } catch (_) {}
+  const decoratedPreference = typeof isDecoratedLyricsEnabled === 'function' ? isDecoratedLyricsEnabled() : false;
+  cinemaTranslationOriginalDecorated = decoratedPreference;
+  cinemaTranslationTextDecorated = decoratedPreference;
+  return true;
+}
+
 function displayLyrics(text) {
+  b90ResetTranslationPresentationForTrack(songList[currentIndex]);
   if (!lyricsBody) return;
   lastLyricsLineIndex = -1;
   lastCinemaLyricsLineIndex = -1;
+  lastCinemaRenderedLineIndex = -1;
   lyricsBody.innerHTML = '';
   if (cinemaLyricsBody) cinemaLyricsBody.innerHTML = '';
 
@@ -7002,10 +10357,12 @@ function displayLyrics(text) {
     placeholder.textContent = 'Sin letra disponible.';
     lyricsBody.appendChild(placeholder);
     if (cinemaLyricsBody) cinemaLyricsBody.appendChild(placeholder.cloneNode(true));
+    syncLyricsTranslationButtons();
     return;
   }
 
-  source.split('\n').forEach(line => {
+  const activeSong = songList[currentIndex] || {};
+  source.split('\n').forEach((line, lineIndex) => {
     const originalLine = line || '';
     const p = document.createElement('p');
     p.className = 'lyrics-line';
@@ -7013,16 +10370,29 @@ function displayLyrics(text) {
     lyricsBody.appendChild(p);
 
     if (cinemaLyricsBody) {
+      const translation = getLyricTranslationLine(activeSong, lineIndex);
+      const hasTranslation = !!String(translation || '').trim();
+      // Si esta línea no está traducida, se muestra la original aunque el modo global
+      // esté configurado como «solo traducción»; así nunca queda un hueco vacío.
+      const mode = hasTranslation ? Math.max(0, Math.min(3, Number(lyricsTranslationDisplayMode) || 0)) : 0;
       const p2 = document.createElement('p');
-      p2.className = 'lyrics-line';
-      if (isDecoratedLyricsEnabled()) {
-        const parts = originalLine.split(/(\s+)/);
+      p2.className = 'lyrics-line b77-cinema-translation-line';
+      p2.dataset.translationMode = String(mode);
+      if (mode === 1) p2.classList.add('b77-translation-both');
+      if (mode === 2) p2.classList.add('b77-translation-original-only');
+      if (mode === 3) p2.classList.add('b77-translation-only');
+      if (mode === 3 && !hasTranslation) p2.classList.add('b77-translation-missing');
+
+      const originalWrap = document.createElement('span');
+      originalWrap.className = 'b77-cinema-original';
+      const decorateOriginal = mode === 0 ? isDecoratedLyricsEnabled() : cinemaTranslationOriginalDecorated;
+      if (decorateOriginal) {
+        const parts = originalLine.match(/\s+|[^\s]+/g) || [];
         parts.forEach(part => {
-          if (!part) return;
           if (/^\s+$/.test(part)) {
-            for (const char of part) appendDecoratedCharacter(p2, char);
+            for (const char of part) appendDecoratedCharacter(originalWrap, char);
           } else {
-            p2.appendChild(createDecoratedWordElement(part));
+            originalWrap.appendChild(createDecoratedWordElement(part));
           }
         });
       } else {
@@ -7031,48 +10401,195 @@ function displayLyrics(text) {
           const span = document.createElement('span');
           span.className = 'karaoke-word';
           span.textContent = word + (i < words.length - 1 ? ' ' : '');
-          p2.appendChild(span);
+          originalWrap.appendChild(span);
         });
+      }
+      p2.appendChild(originalWrap);
+      if (hasTranslation && (mode === 1 || mode === 3)) {
+        const translatedWrap = document.createElement('span');
+        translatedWrap.className = 'lyric-translation-line b77-cinema-translation-text';
+        if (mode !== 0 && cinemaTranslationTextDecorated) {
+          translatedWrap.classList.add('translation-decorated');
+          const translatedParts = String(translation).match(/\s+|[^\s]+/g) || [];
+          translatedParts.forEach(part => {
+            if (/^\s+$/.test(part)) {
+              for (const char of part) appendDecoratedCharacter(translatedWrap, char);
+            } else {
+              translatedWrap.appendChild(createDecoratedWordElement(part));
+            }
+          });
+        } else {
+          translatedWrap.textContent = String(translation);
+        }
+        p2.appendChild(translatedWrap);
       }
       cinemaLyricsBody.appendChild(p2);
     }
   });
+  syncLyricsTranslationButtons();
 }
 
+let lyricsEditorAutosaveTimer = null;
+const GLASSTRACK_LYRICS_EDITOR_DRAFT_PREFIX = 'glasstrack_lyrics_editor_draft_b81_';
+function lyricsEditorDraftKey(song) {
+  const identity = song?.id ?? song?.identityKey ?? song?.originalFileName ?? song?.sourceFileName ?? `${song?.artist || ''}|${song?.title || ''}`;
+  return `${GLASSTRACK_LYRICS_EDITOR_DRAFT_PREFIX}${encodeURIComponent(String(activeProfileId || 'guest'))}_${encodeURIComponent(String(identity || 'current'))}`;
+}
+function cleanLyricsEditorContent(raw) {
+  // En el editor manual se conserva exactamente el texto escrito (incluidos párrafos);
+  // la limpieza agresiva se aplica solo al importar/reconstruir, nunca al teclear.
+  return String(raw ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+}
+function persistLyricsEditorText(song, rawText, draftUpdatedAt = Date.now()) {
+  if (!song) return Promise.resolve(false);
+  const cleanedText = cleanLyricsEditorContent(rawText);
+  const previous = {
+    lyrics: song.lyrics,
+    lrcLines: Array.isArray(song.lrcLines) ? song.lrcLines.map(line => line && typeof line === 'object' ? { ...line } : line) : song.lrcLines,
+    lyricsFormat: song.lyricsFormat,
+    lyricsUpdatedAt: song.lyricsUpdatedAt
+  };
+  const hasLrcTime = /\[\d{1,2}:\d{2}[.:]\d{2,3}\]/.test(cleanedText);
+  if (hasLrcTime) {
+    const parsed = parseLrcText(cleanedText);
+    song.lyrics = parsed.map(line => String(line.text ?? '')).join('\n');
+    song.lrcLines = parsed;
+    song.lyricsFormat = 'lrc';
+  } else {
+    song.lyrics = cleanedText;
+    // La caja de letras normales muestra el texto sin marcas LRC. No debemos
+    // destruir por eso la calibración de Estudio: conserva los tiempos de los
+    // versos que siguen siendo reconocibles y deja sin tiempo solo los editados.
+    if (Array.isArray(previous.lrcLines) && previous.lrcLines.length) {
+      const normalizeLine = value => normalizeLyricsMatchText(String(value ?? ''));
+      const byText = new Map();
+      previous.lrcLines.forEach(line => {
+        if (!line || typeof line !== 'object') return;
+        const key = normalizeLine(line.text);
+        if (!key) return;
+        const queue = byText.get(key) || [];
+        queue.push(line);
+        byText.set(key, queue);
+      });
+      song.lrcLines = cleanedText.split('\n').filter(line => line.trim()).map(lineText => {
+        const key = normalizeLine(lineText);
+        const matches = byText.get(key) || [];
+        const oldLine = matches.length ? matches.shift() : null;
+        return oldLine ? { ...oldLine, text: lineText } : { time: null, text: lineText, instrumental: false };
+      });
+      song.lyricsFormat = previous.lyricsFormat || (song.lrcLines.some(line => line?.time !== null && line?.time !== undefined && Number.isFinite(Number(line.time))) ? 'lrc' : 'plain');
+    } else {
+      delete song.lrcLines;
+      song.lyricsFormat = 'plain';
+    }
+  }
+  song.lyricsUpdatedAt = Date.now();
+  if (songList[currentIndex] === song) displayLyrics(song.lyrics || '');
+  let result;
+  try { result = Promise.resolve(updateSongInDB(song)); }
+  catch (error) {
+    console.warn('No se pudo iniciar el guardado automático de letras:', error);
+    Object.assign(song, { lyrics: previous.lyrics, lyricsFormat: previous.lyricsFormat, lyricsUpdatedAt: previous.lyricsUpdatedAt });
+    if (previous.lrcLines === undefined) delete song.lrcLines; else song.lrcLines = previous.lrcLines;
+    if (songList[currentIndex] === song) displayLyrics(song.lyrics || '');
+    return Promise.resolve(false);
+  }
+  return result.then(ok => {
+    if (ok) {
+      persistSongProfileVaultRecord(buildSongProfileRecord(song, { lastSongId: song.id ?? null, archived: false }));
+      markAutoBackupDirty('edición de letras');
+      const key = lyricsEditorDraftKey(song);
+      try {
+        const savedDraft = JSON.parse(localStorage.getItem(key) || 'null');
+        if (savedDraft && Number(savedDraft.updatedAt) <= Number(draftUpdatedAt)) localStorage.removeItem(key);
+      } catch (_) {}
+    } else {
+      // No se actualizó ningún almacén: restaura el estado en memoria para que el
+      // borrador local siga siendo más reciente y se recupere al volver a abrir.
+      Object.assign(song, { lyrics: previous.lyrics, lyricsFormat: previous.lyricsFormat, lyricsUpdatedAt: previous.lyricsUpdatedAt });
+      if (previous.lrcLines === undefined) delete song.lrcLines; else song.lrcLines = previous.lrcLines;
+      if (songList[currentIndex] === song) displayLyrics(song.lyrics || '');
+    }
+    return !!ok;
+  }).catch(error => {
+    console.warn('No se pudo confirmar el guardado automático de letras:', error);
+    Object.assign(song, { lyrics: previous.lyrics, lyricsFormat: previous.lyricsFormat, lyricsUpdatedAt: previous.lyricsUpdatedAt });
+    if (previous.lrcLines === undefined) delete song.lrcLines; else song.lrcLines = previous.lrcLines;
+    if (songList[currentIndex] === song) displayLyrics(song.lyrics || '');
+    return false;
+  });
+}
+function queueLyricsEditorAutosave(rawText, immediate = false) {
+  const song = songList[currentIndex];
+  if (!song) return Promise.resolve(false);
+  const snapshot = String(rawText ?? '');
+  const updatedAt = Date.now();
+  try {
+    if (snapshot.length <= 300000) localStorage.setItem(lyricsEditorDraftKey(song), JSON.stringify({ text: snapshot, updatedAt }));
+  } catch (error) { console.warn('No se pudo guardar el borrador de letras en localStorage:', error); }
+  if (lyricsEditorAutosaveTimer) { clearTimeout(lyricsEditorAutosaveTimer); lyricsEditorAutosaveTimer = null; }
+  if (immediate) return persistLyricsEditorText(song, snapshot, updatedAt);
+  lyricsEditorAutosaveTimer = setTimeout(() => {
+    lyricsEditorAutosaveTimer = null;
+    persistLyricsEditorText(song, snapshot, updatedAt);
+  }, 520);
+  return Promise.resolve(true);
+}
 if (btnEditLyrics) {
   btnEditLyrics.addEventListener('click', () => {
     playSFX('click');
     if (songList.length === 0) return;
-    if (lyricsTextarea) lyricsTextarea.value = songList[currentIndex].lyrics;
+    const song = songList[currentIndex];
+    let initialText = String(song.lyrics || '');
+    try {
+      const draft = JSON.parse(localStorage.getItem(lyricsEditorDraftKey(song)) || 'null');
+      if (draft && typeof draft.text === 'string' && Number(draft.updatedAt) > Number(song.lyricsUpdatedAt || 0)) initialText = draft.text;
+    } catch (_) {}
+    if (lyricsTextarea) lyricsTextarea.value = initialText;
     if (lyricsBody) lyricsBody.classList.add('hidden');
     if (lyricsEditor) lyricsEditor.classList.remove('hidden');
   });
 }
-
-if (btnSaveLyrics) {
-  btnSaveLyrics.addEventListener('click', () => {
-    playSFX('click');
-    if (songList.length === 0) return;
-    const rawText = lyricsTextarea ? lyricsTextarea.value : "";
-    const song = songList[currentIndex];
-    // Si lo que se pegó ya trae marcas de tiempo tipo [mm:ss.xx], las usamos de una.
-    // Si no, limpiamos cualquier tiempo viejo (de una edición anterior) para que no
-    // quede desincronizado con el texto nuevo — eso era lo que "congelaba" la letra.
-    if (/\[\d{2}:\d{2}[.:]\d{2,3}\]/.test(rawText)) {
-      const parsed = parseLrcText(rawText);
-      song.lyrics = parsed.map(l => l.text).join('\n');
-      song.lrcLines = parsed;
-    } else {
-      song.lyrics = rawText;
-      delete song.lrcLines;
-    }
-    updateSongInDB(song);
-    displayLyrics(song.lyrics);
-    if (lyricsEditor) lyricsEditor.classList.add('hidden');
-    if (lyricsBody) lyricsBody.classList.remove('hidden');
+if (lyricsTextarea) {
+  lyricsTextarea.addEventListener('input', () => queueLyricsEditorAutosave(lyricsTextarea.value, false));
+  lyricsTextarea.addEventListener('blur', () => {
+    if (lyricsEditor && !lyricsEditor.classList.contains('hidden')) queueLyricsEditorAutosave(lyricsTextarea.value, false);
   });
 }
-
+if (btnSaveLyrics) {
+  btnSaveLyrics.addEventListener('click', async () => {
+    playSFX('click');
+    if (songList.length === 0) return;
+    if (lyricsEditorAutosaveTimer) { clearTimeout(lyricsEditorAutosaveTimer); lyricsEditorAutosaveTimer = null; }
+    const stored = await queueLyricsEditorAutosave(lyricsTextarea ? lyricsTextarea.value : '', true);
+    const song = songList[currentIndex];
+    if (lyricsEditor && stored) lyricsEditor.classList.add('hidden');
+    if (lyricsBody && stored) lyricsBody.classList.remove('hidden');
+    if (stored) {
+      if (lyricsTextarea) lyricsTextarea.value = String(song?.lyrics || '');
+      showToast('Letra guardada automáticamente.', 'success', 1800);
+    } else showToast('No se pudo confirmar el guardado de la letra. Comprueba el almacenamiento.', 'warning', 4000);
+  });
+}
+// Si el usuario pulsa la X del panel o recarga/cierra la pestaña, primero persiste el texto pendiente.
+btnCloseLyrics?.addEventListener('click', () => {
+  if (lyricsEditor && !lyricsEditor.classList.contains('hidden') && lyricsTextarea && songList[currentIndex]) {
+    if (lyricsEditorAutosaveTimer) { clearTimeout(lyricsEditorAutosaveTimer); lyricsEditorAutosaveTimer = null; }
+    queueLyricsEditorAutosave(lyricsTextarea.value, true);
+  }
+}, true);
+window.addEventListener('pagehide', () => {
+  try {
+    if (lyricsEditor && !lyricsEditor.classList.contains('hidden') && lyricsTextarea && songList[currentIndex]) {
+      if (lyricsEditorAutosaveTimer) clearTimeout(lyricsEditorAutosaveTimer);
+      const song = songList[currentIndex];
+      const text = String(lyricsTextarea.value || '');
+      localStorage.setItem(lyricsEditorDraftKey(song), JSON.stringify({ text, updatedAt: Date.now() }));
+      // El borrador de localStorage ya queda escrito sincrónicamente; este guardado adicional es de mejor esfuerzo.
+      queueLyricsEditorAutosave(text, true);
+    }
+  } catch (_) {}
+});
 if (btnClearLyrics) {
   btnClearLyrics.addEventListener('click', () => {
     playSFX('click');
@@ -7086,38 +10603,472 @@ if (btnClearLyrics) {
     if (lyricsTextarea) lyricsTextarea.value = '';
   });
 }
+
+// =========================================================
+// B90 · Buscador de letras, limpieza Ctrl+B y guardado seguro
+// Reutiliza persistLyricsEditorText y la base de datos existente.
+// =========================================================
+(() => {
+  const entry = document.getElementById('btn-open-lyrics-search');
+  const modal = document.getElementById('modal-lyrics-search');
+  const closeButton = document.getElementById('btn-close-lyrics-search');
+  const titleInput = document.getElementById('lyrics-search-title-input');
+  const artistInput = document.getElementById('lyrics-search-artist-input');
+  const textarea = document.getElementById('lyrics-search-textarea');
+  const searchButton = document.getElementById('btn-lyrics-search-web');
+  const cleanButton = document.getElementById('btn-clean-lyrics-search');
+  const saveButton = document.getElementById('btn-save-lyrics-search');
+  const status = document.getElementById('lyrics-search-status');
+  if (!entry || !modal || !textarea || !titleInput || !artistInput) return;
+
+  const SOURCE_KEY = 'glasstrackLyricsSearchSourceB90';
+  const FAVORITE_KEY = 'glasstrackLyricsSearchFavoriteB90';
+  const UNATTACHED_DRAFT_KEY = 'glasstrackLyricsSearchUnattachedDraftB90';
+  const allowedSources = new Set(['letras', 'google', 'genius']);
+  let activeSource = allowedSources.has(localStorage.getItem(SOURCE_KEY)) ? localStorage.getItem(SOURCE_KEY) : 'letras';
+  let favoriteSource = allowedSources.has(localStorage.getItem(FAVORITE_KEY)) ? localStorage.getItem(FAVORITE_KEY) : 'letras';
+  let activeSong = null;
+  let autosaveTimer = null;
+  let saveInFlight = Promise.resolve(true);
+
+  const sourceNames = { letras: 'Letras.com', google: 'Google', genius: 'Genius' };
+  function setStatus(message, state = '') {
+    if (!status) return;
+    status.textContent = message;
+    status.dataset.state = state;
+  }
+  function songTitle(song) {
+    if (!song) return '';
+    return String(song.title || song.name || song.originalFileName || song.sourceFileName || song.filename || '').trim();
+  }
+  function songArtist(song) {
+    if (!song) return '';
+    return String(song.artist || song.albumArtist || song.artistName || '').trim();
+  }
+  function syncSourceCards() {
+    modal.querySelectorAll('[data-lyrics-source]').forEach(button => {
+      const selected = button.dataset.lyricsSource === activeSource;
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    });
+    modal.querySelectorAll('[data-favorite-source]').forEach(button => {
+      const favorite = button.dataset.favoriteSource === favoriteSource;
+      button.classList.toggle('is-favorite', favorite);
+      button.textContent = favorite ? '★' : '☆';
+      button.title = favorite ? `${sourceNames[button.dataset.favoriteSource]} es la favorita` : `Marcar ${sourceNames[button.dataset.favoriteSource]} como favorita`;
+      button.setAttribute('aria-pressed', favorite ? 'true' : 'false');
+    });
+  }
+  function tidyLyricsText(raw) {
+    return String(raw ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+      .split('\n')
+      .map(line => line.replace(/^[\t ]+|[\t ]+$/g, ''))
+      .filter(line => line.length > 0)
+      .join('\n');
+  }
+  function cleanLyricsNow() {
+    const old = textarea.value;
+    textarea.value = tidyLyricsText(old);
+    // Put the caret safely at the end because removing blank lines changes offsets.
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    if (textarea.value !== old) scheduleAutosave(false);
+    setStatus('Letras limpiadas: se quitaron líneas vacías y espacios sobrantes.', 'success');
+    playSFX('click');
+  }
+  function currentDraftKey(song) {
+    try { return typeof lyricsEditorDraftKey === 'function' && song ? lyricsEditorDraftKey(song) : null; }
+    catch (_) { return null; }
+  }
+  function writeDraft(song, text, updatedAt) {
+    const key = currentDraftKey(song);
+    const targetKey = key || UNATTACHED_DRAFT_KEY;
+    try {
+      if (String(text).length <= 300000) localStorage.setItem(targetKey, JSON.stringify({ text: String(text), updatedAt }));
+    } catch (error) { console.warn('B90: no se pudo guardar el borrador de letras:', error); }
+  }
+  function scheduleAutosave(immediate = false) {
+    const targetSong = activeSong;
+    const snapshot = String(textarea.value ?? '');
+    const updatedAt = Date.now();
+    writeDraft(targetSong, snapshot, updatedAt);
+    if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
+    if (!targetSong) {
+      setStatus('Borrador temporal guardado. Selecciona una canción para guardar sus letras en la biblioteca.', 'warning');
+      return Promise.resolve(true);
+    }
+    if (immediate) {
+      saveInFlight = Promise.resolve().then(() => persistLyricsEditorText(targetSong, snapshot, updatedAt));
+      return saveInFlight;
+    }
+    autosaveTimer = setTimeout(() => {
+      autosaveTimer = null;
+      saveInFlight = Promise.resolve().then(() => persistLyricsEditorText(targetSong, snapshot, updatedAt)).then(ok => {
+        if (activeSong === targetSong && modal.classList.contains('active')) {
+          setStatus(ok ? `Guardado automáticamente en ${songTitle(targetSong) || 'la canción actual'}.` : 'No se pudo confirmar el guardado; el borrador local se conserva.', ok ? 'success' : 'warning');
+        }
+        return ok;
+      }).catch(error => {
+        console.warn('B90: error durante el guardado automático de letras:', error);
+        if (activeSong === targetSong && modal.classList.contains('active')) setStatus('No se pudo confirmar el guardado; el borrador local se conserva.', 'warning');
+        return false;
+      });
+    }, 520);
+    setStatus('Guardado automático activado.', '');
+    return Promise.resolve(true);
+  }
+  function loadSongAndText() {
+    activeSong = Array.isArray(songList) && songList.length ? (songList[currentIndex] || null) : null;
+    titleInput.value = songTitle(activeSong);
+    artistInput.value = songArtist(activeSong);
+    let text = String(activeSong?.lyrics || '');
+    const key = currentDraftKey(activeSong);
+    try {
+      if (key) {
+        const draft = JSON.parse(localStorage.getItem(key) || 'null');
+        if (draft && typeof draft.text === 'string' && Number(draft.updatedAt) > Number(activeSong?.lyricsUpdatedAt || 0)) text = draft.text;
+      } else {
+        const unattached = JSON.parse(localStorage.getItem(UNATTACHED_DRAFT_KEY) || 'null');
+        if (unattached && typeof unattached.text === 'string') text = unattached.text;
+      }
+    } catch (_) {}
+    textarea.value = text;
+    if (!activeSong) setStatus('Puedes buscar en la web; para guardar letras en la biblioteca, selecciona primero una canción.', 'warning');
+    else setStatus('Los cambios se guardan automáticamente en la canción activa.', '');
+    activeSource = allowedSources.has(localStorage.getItem(SOURCE_KEY)) ? localStorage.getItem(SOURCE_KEY) : favoriteSource;
+    syncSourceCards();
+  }
+  function openSearchWindow() {
+    loadSongAndText();
+    // A high stacking layer makes this a primary dialog, not a child visually hidden
+    // behind the still-open Calibrar Letras window. The prior window remains available beneath it.
+    modal.classList.add('lyrics-search-modal-top');
+    openModal(modal);
+    window.setTimeout(() => titleInput.focus({ preventScroll: true }), 30);
+    playSFX('open');
+  }
+  async function saveAndMaybeClose(shouldClose) {
+    if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
+    const stored = await scheduleAutosave(true);
+    if (activeSong && !stored) {
+      setStatus('No se pudo confirmar el guardado. El borrador local sigue disponible; inténtalo otra vez.', 'warning');
+      showToast('No se pudo confirmar el guardado de letras; el borrador se conserva.', 'warning', 3500);
+      return false;
+    }
+    if (!activeSong) {
+      try { localStorage.setItem(UNATTACHED_DRAFT_KEY, JSON.stringify({ text: textarea.value, updatedAt: Date.now() })); } catch (_) {}
+    } else {
+      if (textarea.value === String(activeSong.lyrics || '')) {
+        const key = currentDraftKey(activeSong);
+        if (key) { try { localStorage.removeItem(key); } catch (_) {} }
+      }
+      textarea.value = String(activeSong.lyrics ?? textarea.value);
+    }
+    setStatus(activeSong ? 'Letras guardadas correctamente.' : 'Borrador temporal guardado; todavía no está asociado a una canción.', activeSong ? 'success' : 'warning');
+    if (activeSong) showToast('Letras guardadas en la canción actual.', 'success', 2000);
+    if (shouldClose) closeModal(modal);
+    return true;
+  }
+
+  // If a logo PNG is missing or invalid, display a small typographic fallback instead.
+  modal.querySelectorAll('img[data-source-icon]').forEach(img => {
+    const fallback = img.parentElement?.querySelector('.lyrics-search-logo-fallback');
+    const showFallback = () => { img.hidden = true; fallback?.classList.add('visible'); };
+    img.addEventListener('error', showFallback);
+    if (img.complete && img.naturalWidth === 0) showFallback();
+    else if (img.complete && img.naturalWidth > 0) { img.hidden = false; fallback?.classList.remove('visible'); }
+    img.addEventListener('load', () => { img.hidden = false; fallback?.classList.remove('visible'); });
+  });
+  modal.querySelectorAll('img[data-source-wordmark]').forEach(img => {
+    const brand = img.parentElement;
+    const fallback = brand?.querySelector('.lyrics-search-source-name');
+    const showFallback = () => { img.hidden = true; img.classList.remove('is-loaded'); if (fallback) fallback.hidden = false; };
+    const showWordmark = () => { img.hidden = false; img.classList.add('is-loaded'); if (fallback) fallback.hidden = true; };
+    img.addEventListener('error', showFallback);
+    img.addEventListener('load', showWordmark);
+    if (img.complete && img.naturalWidth > 0) showWordmark();
+    else if (img.complete && img.naturalWidth === 0) showFallback();
+  });
+  modal.querySelectorAll('[data-lyrics-source]').forEach(button => button.addEventListener('click', () => {
+    const source = button.dataset.lyricsSource;
+    if (!allowedSources.has(source)) return;
+    activeSource = source;
+    try { localStorage.setItem(SOURCE_KEY, source); } catch (_) {}
+    syncSourceCards();
+    setStatus(`Fuente seleccionada: ${sourceNames[source]}.`, '');
+  }));
+  modal.querySelectorAll('[data-favorite-source]').forEach(button => button.addEventListener('click', () => {
+    const source = button.dataset.favoriteSource;
+    if (!allowedSources.has(source)) return;
+    favoriteSource = source;
+    activeSource = source;
+    try { localStorage.setItem(FAVORITE_KEY, source); localStorage.setItem(SOURCE_KEY, source); } catch (_) {}
+    syncSourceCards();
+    setStatus(`${sourceNames[source]} quedó marcada como fuente favorita.`, 'success');
+    playSFX('click');
+  }));
+
+  if (entry) entry.addEventListener('click', openSearchWindow);
+  if (textarea) textarea.addEventListener('input', () => scheduleAutosave(false));
+  if (cleanButton) cleanButton.addEventListener('click', cleanLyricsNow);
+  if (searchButton) searchButton.addEventListener('click', () => {
+    const title = String(titleInput.value || '').trim();
+    const artist = String(artistInput.value || '').trim();
+    const query = [title, artist].filter(Boolean).join(' ').trim();
+    if (!query) {
+      setStatus('Escribe un título o un artista antes de buscar.', 'warning');
+      showToast('Escribe el título o artista de la canción para buscar.', 'warning', 2600);
+      (titleInput || artistInput).focus();
+      return;
+    }
+    let url = '';
+    if (activeSource === 'letras') url = `https://www.letras.com/?q=${encodeURIComponent(query)}`;
+    else if (activeSource === 'google') url = `https://www.google.com/search?q=${encodeURIComponent(`${query} letra lyrics`)}`;
+    else if (activeSource === 'genius') url = `https://genius.com/search?q=${encodeURIComponent(query)}`;
+    if (!url) return;
+    const opened = window.open(url, '_blank');
+    if (!opened) setStatus('El navegador puede haber bloqueado la pestaña. Permite ventanas emergentes para abrir la búsqueda.', 'warning');
+    else { opened.opener = null; setStatus(`Búsqueda abierta en ${sourceNames[activeSource]}. Glasstrack sigue reproduciendo.`, 'success'); }
+  });
+  if (saveButton) saveButton.addEventListener('click', () => saveAndMaybeClose(true));
+  if (closeButton) closeButton.addEventListener('click', () => saveAndMaybeClose(true));
+  modal.addEventListener('click', event => {
+    if (event.target === modal) { event.preventDefault(); event.stopPropagation(); saveAndMaybeClose(true); }
+  });
+  document.addEventListener('keydown', event => {
+    if (!modal.classList.contains('active')) return;
+    if (event.ctrlKey && !event.altKey && !event.metaKey && String(event.key).toLowerCase() === 'b' && event.target === textarea) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      cleanLyricsNow();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      saveAndMaybeClose(true);
+    }
+  }, true);
+  syncSourceCards();
+})();
+
 // ==========================================
-// MODO VEHÍCULO
+// MODO VEHÍCULO — cola rápida y capas seguras
 // ==========================================
+function getVehicleNextTrackIndex() {
+  const playable = getPlayableTrackIndices();
+  if (playable.length < 2 || loopMode === 2) return -1;
+  const signature = `${currentIndex}|${playable.join(',')}|${isShuffle ? 1 : 0}|${loopMode}|${activePlaybackPlaylist || ''}`;
+  if (vehicleQueuePlanSignature === signature && vehicleQueuePlanSourceIndex === currentIndex && playable.includes(vehicleQueuePlannedNextIndex) && vehicleQueuePlannedNextIndex !== currentIndex) {
+    return vehicleQueuePlannedNextIndex;
+  }
+  const target = chooseAdjacentPlayableIndex(1, { useShuffle: isShuffle, allowWrap: loopMode === 1 || isShuffle });
+  vehicleQueuePlanSignature = signature;
+  vehicleQueuePlanSourceIndex = currentIndex;
+  vehicleQueuePlannedNextIndex = target >= 0 && target !== currentIndex && playable.includes(target) ? target : -1;
+  return vehicleQueuePlannedNextIndex;
+}
+function closeVehicleQueuePanel() {
+  if (!vehicleQueuePanel) return;
+  vehicleQueuePanel.classList.add('hidden');
+  vehicleQueuePanel.setAttribute('aria-hidden', 'true');
+  vehicleQueueToggle?.setAttribute('aria-expanded', 'false');
+}
+function openVehicleQueuePanel() {
+  if (!vehicleQueuePanel || !vehicleMode?.classList.contains('active')) return;
+  renderVehicleQueue();
+  vehicleQueuePanel.classList.remove('hidden');
+  vehicleQueuePanel.setAttribute('aria-hidden', 'false');
+  vehicleQueueToggle?.setAttribute('aria-expanded', 'true');
+  requestAnimationFrame(() => vehicleQueueClose?.focus({ preventScroll: true }));
+}
+function setVehicleNightMode(enabled, persist = true) {
+  vehicleNightModeEnabled = !!enabled;
+  vehicleMode?.classList.toggle('vehicle-night-mode', vehicleNightModeEnabled);
+  vehicleNightToggle?.setAttribute('aria-pressed', String(vehicleNightModeEnabled));
+  vehicleNightToggle?.setAttribute('aria-label', vehicleNightModeEnabled ? 'Desactivar perfil nocturno' : 'Activar perfil nocturno');
+  vehicleNightToggle?.setAttribute('title', vehicleNightToggle?.getAttribute('aria-label') || 'Perfil nocturno');
+  if (persist) { try { localStorage.setItem(VEHICLE_NIGHT_KEY, String(vehicleNightModeEnabled)); } catch (_) {} }
+}
+function setVehicleHighContrast(enabled, persist = true) {
+  vehicleHighContrastEnabled = !!enabled;
+  vehicleMode?.classList.toggle('vehicle-high-contrast', vehicleHighContrastEnabled);
+  vehicleContrastToggle?.setAttribute('aria-pressed', String(vehicleHighContrastEnabled));
+  vehicleContrastToggle?.setAttribute('aria-label', vehicleHighContrastEnabled ? 'Desactivar alto contraste' : 'Activar alto contraste');
+  vehicleContrastToggle?.setAttribute('title', vehicleContrastToggle?.getAttribute('aria-label') || 'Alto contraste');
+  if (persist) { try { localStorage.setItem(VEHICLE_CONTRAST_KEY, String(vehicleHighContrastEnabled)); } catch (_) {} }
+}
+function clearVehicleQueuePreview({ keepTarget = false } = {}) {
+  vehicleMode?.classList.remove('vehicle-transitioning');
+  vehicleMode?.style.removeProperty('--vehicle-cover-shift');
+  vehicleMode?.style.removeProperty('--vehicle-cover-scale');
+  vehicleMode?.style.removeProperty('--vehicle-cover-opacity');
+  vehicleMode?.style.removeProperty('--vehicle-title-shift');
+  vehicleMode?.style.removeProperty('--vehicle-next-shift');
+  vehicleMode?.style.removeProperty('--vehicle-next-scale');
+  vehicleMode?.style.removeProperty('--vehicle-next-opacity');
+  if (vehicleNextPreview) {
+    vehicleNextPreview.classList.remove('is-visible');
+    vehicleNextPreview.setAttribute('aria-hidden', 'true');
+  }
+  if (!keepTarget) {
+    vehicleQueuePreviewTargetIndex = -1;
+    vehicleQueuePreviewSourceIndex = -1;
+    vehicleQueuePreviewLeadSeconds = 0;
+    if (vehicleQueuePlanSourceIndex !== currentIndex) { vehicleQueuePlannedNextIndex = -1; vehicleQueuePlanSourceIndex = -1; vehicleQueuePlanSignature = ''; }
+  }
+}
+function updateVehicleQueuePreview(audio) {
+  if (!vehicleMode?.classList.contains('active') || !vehicleAutoPreviewEnabled || !audio || audio !== activeAudio || audio.paused) {
+    if (!vehicleAutoPreviewEnabled || !vehicleMode?.classList.contains('active')) clearVehicleQueuePreview();
+    return;
+  }
+  const duration = Number(audio.duration);
+  const remaining = duration - Number(audio.currentTime || 0);
+  if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(remaining)) return;
+  // Ventana de entrada adaptada a la duración (4–14 s); no cambia antes el audio real.
+  const lead = Math.min(14, Math.max(4, duration * 0.18));
+  if (remaining > lead) {
+    if (vehicleQueuePreviewSourceIndex >= 0) clearVehicleQueuePreview();
+    return;
+  }
+  if (vehicleQueuePreviewSourceIndex !== currentIndex || vehicleQueuePreviewTargetIndex < 0 || !songList[vehicleQueuePreviewTargetIndex] || songList[vehicleQueuePreviewTargetIndex].isHidden) {
+    clearVehicleQueuePreview();
+    const nextIndex = getVehicleNextTrackIndex();
+    if (nextIndex < 0) return;
+    vehicleQueuePreviewTargetIndex = nextIndex;
+    vehicleQueuePreviewSourceIndex = currentIndex;
+    vehicleQueuePreviewLeadSeconds = lead;
+    const nextSong = songList[nextIndex];
+    if (vehicleNextCover) vehicleNextCover.src = nextSong.cover || '';
+    if (vehicleNextTitle) vehicleNextTitle.textContent = nextSong.title || 'Siguiente canción';
+    if (vehicleNextArtist) vehicleNextArtist.textContent = nextSong.artist || 'Artista desconocido';
+    vehicleNextPreview?.classList.add('is-visible');
+    vehicleNextPreview?.setAttribute('aria-hidden', 'false');
+    vehicleMode.classList.add('vehicle-transitioning');
+  }
+  if (vehicleQueuePreviewSourceIndex !== currentIndex || vehicleQueuePreviewTargetIndex < 0) return;
+  const progressValue = Math.max(0, Math.min(1, 1 - (remaining / Math.max(1, vehicleQueuePreviewLeadSeconds))));
+  vehicleMode.style.setProperty('--vehicle-cover-shift', `${-Math.round(105 * progressValue)}px`);
+  vehicleMode.style.setProperty('--vehicle-cover-scale', String(1 - .20 * progressValue));
+  vehicleMode.style.setProperty('--vehicle-cover-opacity', String(1 - .34 * progressValue));
+  vehicleMode.style.setProperty('--vehicle-title-shift', `${-Math.round(42 * progressValue)}px`);
+  vehicleMode.style.setProperty('--vehicle-next-shift', `${Math.round(90 * (1 - progressValue))}px`);
+  vehicleMode.style.setProperty('--vehicle-next-scale', String(.76 + .24 * progressValue));
+  vehicleMode.style.setProperty('--vehicle-next-opacity', String(progressValue));
+}
+function renderVehicleQueue() {
+  if (!vehicleQueueList) return;
+  const playable = getPlayableTrackIndices();
+  const currentPosition = playable.indexOf(currentIndex);
+  let upcoming = [];
+  const plannedIndex = vehicleQueuePreviewTargetIndex >= 0 ? vehicleQueuePreviewTargetIndex : getVehicleNextTrackIndex();
+  if (plannedIndex >= 0 && playable.includes(plannedIndex) && plannedIndex !== currentIndex) upcoming.push(plannedIndex);
+  if (isShuffle) {
+    playable.filter(index => index !== currentIndex && !upcoming.includes(index)).forEach(index => upcoming.push(index));
+  } else if (currentPosition >= 0) {
+    const ordered = playable.slice(currentPosition + 1);
+    if (loopMode === 1) ordered.push(...playable.slice(0, currentPosition));
+    ordered.forEach(index => { if (!upcoming.includes(index) && index !== currentIndex) upcoming.push(index); });
+  } else {
+    playable.filter(index => index !== currentIndex && !upcoming.includes(index)).forEach(index => upcoming.push(index));
+  }
+  vehicleQueueList.replaceChildren();
+  if (!upcoming.length) {
+    const empty = document.createElement('p'); empty.className = 'empty-msg';
+    empty.textContent = playable.length <= 1 ? 'No hay otra canción disponible en la cola actual.' : 'No hay próximas canciones para mostrar.';
+    vehicleQueueList.appendChild(empty); return;
+  }
+  upcoming.slice(0, 8).forEach((index, position) => {
+    const song = songList[index]; if (!song) return;
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'vehicle-queue-item';
+    button.setAttribute('aria-label', `Reproducir ${song.title || 'canción'}, ${song.artist || 'artista desconocido'}`);
+    const art = document.createElement('img'); art.className = 'vehicle-queue-item-cover'; art.src = song.cover || ''; art.alt = '';
+    const meta = document.createElement('span'); meta.className = 'vehicle-queue-item-meta';
+    const titleNode = document.createElement('strong'); titleNode.textContent = song.title || 'Sin título';
+    const artistNode = document.createElement('small'); artistNode.textContent = song.artist || 'Artista desconocido';
+    meta.append(titleNode, artistNode);
+    const order = document.createElement('span'); order.className = 'vehicle-queue-item-order'; order.textContent = String(position + 1);
+    button.append(art, meta, order);
+    button.addEventListener('click', () => {
+      closeVehicleQueuePanel();
+      clearVehicleQueuePreview();
+      loadSong(index, true);
+    });
+    vehicleQueueList.appendChild(button);
+  });
+}
 function syncVehicleMode() {
   if (!vehicleMode || !vehicleMode.classList.contains('active')) return;
   const song = songList[currentIndex];
   if (!song) return;
-  if (vehicleCover) vehicleCover.src = song.cover;
-  if (vehicleTitle) vehicleTitle.textContent = song.title;
-  if (vehicleArtist) vehicleArtist.textContent = song.artist;
-  if (vehicleBg) vehicleBg.style.backgroundImage = `url(${song.cover})`;
+  if (vehicleCover) vehicleCover.src = song.cover || '';
+  if (vehicleTitle) vehicleTitle.textContent = song.title || '-';
+  if (vehicleArtist) vehicleArtist.textContent = song.artist || '-';
+  if (vehicleBg) vehicleBg.style.backgroundImage = `url("${String(song.cover || '').replace(/"/g, '\\"')}")`;
   if (vehiclePlayIcon && playIcon) vehiclePlayIcon.innerHTML = playIcon.innerHTML;
+  setVehicleNightMode(vehicleNightModeEnabled, false);
+  setVehicleHighContrast(vehicleHighContrastEnabled, false);
+  if (!vehicleNextPreview?.classList.contains('is-visible')) renderVehicleQueue();
 }
+
+if (vehicleNightToggle) vehicleNightToggle.addEventListener('click', () => { playSFX('click'); setVehicleNightMode(!vehicleNightModeEnabled); });
+if (vehicleContrastToggle) vehicleContrastToggle.addEventListener('click', () => { playSFX('click'); setVehicleHighContrast(!vehicleHighContrastEnabled); });
+if (vehicleAutoPreviewToggle) {
+  vehicleAutoPreviewToggle.checked = vehicleAutoPreviewEnabled;
+  vehicleAutoPreviewToggle.addEventListener('change', () => {
+    vehicleAutoPreviewEnabled = !!vehicleAutoPreviewToggle.checked;
+    try { localStorage.setItem(VEHICLE_AUTO_PREVIEW_KEY, String(vehicleAutoPreviewEnabled)); } catch (_) {}
+    if (!vehicleAutoPreviewEnabled) clearVehicleQueuePreview();
+  });
+}
+if (vehicleQueueToggle) vehicleQueueToggle.addEventListener('click', () => {
+  if (vehicleQueuePanel?.classList.contains('hidden')) { playSFX('open'); openVehicleQueuePanel(); }
+  else closeVehicleQueuePanel();
+});
+if (vehicleQueueClose) vehicleQueueClose.addEventListener('click', () => { playSFX('close'); closeVehicleQueuePanel(); vehicleQueueToggle?.focus({ preventScroll: true }); });
+if (vehicleQueuePanel) vehicleQueuePanel.addEventListener('click', event => { if (event.target === vehicleQueuePanel) closeVehicleQueuePanel(); });
 
 if (btnVehicleMode) {
   btnVehicleMode.addEventListener('click', () => {
     playSFX('open');
     if (songList.length === 0) return;
-    if (vehicleMode) vehicleMode.classList.add('active');
+    if (vehicleMode) {
+      vehicleMode.inert = false;
+      vehicleMode.classList.add('active');
+      vehicleMode.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('vehicle-mode-active');
+    }
     syncVehicleMode();
-  syncMobileNowPlaying();
+    renderVehicleQueue();
+    syncMobileNowPlaying();
   });
 }
 if (btnExitVehicle) {
-  btnExitVehicle.addEventListener('click', () => { playSFX('close'); vehicleMode.classList.remove('active'); });
+  btnExitVehicle.addEventListener('click', () => {
+    playSFX('close');
+    closeVehicleQueuePanel();
+    clearVehicleQueuePreview();
+    if (vehicleMode) {
+      vehicleMode.classList.remove('active', 'vehicle-transition-entering', 'vehicle-transitioning');
+      vehicleMode.setAttribute('aria-hidden', 'true');
+      vehicleMode.inert = true;
+      document.body.classList.remove('vehicle-mode-active');
+    }
+    syncMobileNowPlaying();
+  });
 }
 const vehiclePrevBtn = document.getElementById('vehicle-prev');
 const vehiclePlayBtn = document.getElementById('vehicle-play');
 const vehicleNextBtn = document.getElementById('vehicle-next');
-if (vehiclePrevBtn) vehiclePrevBtn.addEventListener('click', () => prevBtn.click());
-if (vehiclePlayBtn) vehiclePlayBtn.addEventListener('click', () => playBtn.click());
-if (vehicleNextBtn) vehicleNextBtn.addEventListener('click', () => nextBtn.click());
+if (vehiclePrevBtn) vehiclePrevBtn.addEventListener('click', () => { clearVehicleQueuePreview(); prevBtn.click(); renderVehicleQueue(); });
+if (vehiclePlayBtn) vehiclePlayBtn.addEventListener('click', () => { clearVehicleQueuePreview(); playBtn.click(); });
+if (vehicleNextBtn) vehicleNextBtn.addEventListener('click', () => {
+  const queuedIndex = vehicleQueuePreviewSourceIndex === currentIndex && vehicleQueuePreviewTargetIndex >= 0
+    ? vehicleQueuePreviewTargetIndex : getVehicleNextTrackIndex();
+  if (queuedIndex >= 0 && songList[queuedIndex] && !songList[queuedIndex].isHidden) {
+    loadSong(queuedIndex, true);
+  } else {
+    nextBtn.click();
+  }
+});
 
 // ==========================================
 // MODO KARAOKE INDEPENDIENTE — comparte audio/datos, no la ventana del Cine
@@ -7141,6 +11092,12 @@ const karaokeSettingFontSize = document.getElementById('karaoke-font-size');
 const karaokeSettingFontSizeLabel = document.getElementById('karaoke-font-size-label');
 const karaokeSettingNeighbors = document.getElementById('karaoke-show-neighbors');
 const karaokeSettingAutoFollow = document.getElementById('karaoke-follow-enabled');
+const karaokeSettingDecoratedLyrics = document.getElementById('karaoke-decorated-lyrics-enabled');
+const KARAOKE_DECORATED_LYRICS_KEY = 'glasstrackKaraokeDecoratedLyrics';
+let karaokeDecoratedLyricsEnabled = (() => {
+  try { return localStorage.getItem(KARAOKE_DECORATED_LYRICS_KEY) === 'true'; }
+  catch (_) { return false; }
+})();
 const karaokeSettingDuet = document.getElementById('karaoke-duet-enabled');
 const karaokeDuetOptions = document.getElementById('karaoke-duet-options');
 const karaokeDuetNameAInput = document.getElementById('karaoke-duet-name-a');
@@ -7157,6 +11114,27 @@ const btnCloseKaraokeSettings = document.getElementById('btn-close-karaoke-setti
 const btnSaveKaraokeSettings = document.getElementById('btn-save-karaoke-settings');
 const btnKaraokeFollow = document.getElementById('btn-karaoke-follow');
 const karaokeLyricsScrollBodies = [karaokeLyricsSimpleBody, karaokeLyricsCoverBody].filter(Boolean);
+// WeakMap caches reduce selector work during frequent audio timeupdate events.
+// Each cache is invalidated when renderKaraokeLyrics replaces the line DOM.
+const karaokeLineCache = new WeakMap();
+const karaokeWordCache = new WeakMap();
+const karaokeActiveWordIndexCache = new WeakMap();
+function getCachedKaraokeLines(body) {
+  let lines = karaokeLineCache.get(body);
+  if (!lines) {
+    lines = Array.from(body.querySelectorAll('.karaoke-line'));
+    karaokeLineCache.set(body, lines);
+  }
+  return lines;
+}
+function getCachedKaraokeWords(line) {
+  let words = karaokeWordCache.get(line);
+  if (!words) {
+    words = Array.from(line.querySelectorAll('.karaoke-word'));
+    karaokeWordCache.set(line, words);
+  }
+  return words;
+}
 
 function normalizeKaraokeLineForDuet(rawLine) {
   let text = String(rawLine ?? '');
@@ -7179,20 +11157,62 @@ function makeKaraokeLine(rawLine, lineIndex) {
     p.classList.add(`karaoke-duet-${parsed.voice}`);
     p.dataset.duetLabel = parsed.voice === 'a' ? karaokeDuetNameA : karaokeDuetNameB;
   }
+  const activeSong = songList[currentIndex] || {};
+  const translation = getLyricTranslationLine(activeSong, lineIndex);
+  const hasTranslation = !!String(translation || '').trim();
+  const mode = Number(lyricsTranslationDisplayMode) || 0;
+  if (hasTranslation && mode === 1) p.classList.add('b77-translation-both');
+  if (hasTranslation && mode === 2) p.classList.add('b77-translation-original-only');
+  if (hasTranslation && mode === 3) p.classList.add('b77-translation-only');
+
+  // Conserva las palabras originales en el DOM aunque se muestre solo la traducción:
+  // el motor de tiempos sigue encontrando .karaoke-word y TAP SYNC no se altera.
+  const originalWrap = document.createElement('span');
+  originalWrap.className = 'b77-karaoke-original';
   const parts = String(parsed.text || '').match(/\s+|[^\s]+/g) || [];
   let wordIndex = 0;
   parts.forEach((part) => {
     if (/^\s+$/.test(part)) {
-      p.appendChild(document.createTextNode(part));
+      originalWrap.appendChild(document.createTextNode(part));
       return;
     }
-    const word = document.createElement('span');
-    word.className = 'karaoke-word';
-    word.dataset.karaokeWordIndex = String(wordIndex++);
-    word.textContent = part;
-    p.appendChild(word);
+    const currentWordIndex = wordIndex++;
+    if (karaokeDecoratedLyricsEnabled) {
+      originalWrap.appendChild(createDecoratedWordElement(part, currentWordIndex));
+    } else {
+      const word = document.createElement('span');
+      word.className = 'karaoke-word';
+      word.dataset.karaokeWordIndex = String(currentWordIndex);
+      word.textContent = part;
+      originalWrap.appendChild(word);
+    }
   });
-  if (!parts.length) p.textContent = '\u00a0';
+  p.appendChild(originalWrap);
+  if (hasTranslation && (mode === 1 || mode === 3)) {
+    const translatedWrap = document.createElement('span');
+    translatedWrap.className = 'lyric-translation-line karaoke-translation-line';
+    const translatedText = String(translation);
+    if (karaokeDecoratedLyricsEnabled) {
+      const translatedParts = translatedText.match(/\s+|[^\s]+/g) || [];
+      translatedParts.forEach(part => {
+        if (/^\s+$/.test(part)) {
+          for (const char of part) appendDecoratedCharacter(translatedWrap, char);
+        } else {
+          const decoratedWord = document.createElement('span');
+          decoratedWord.className = 'decorated-word decorated-translation-word';
+          const wrapper = document.createElement('span');
+          wrapper.className = 'decorated-lyrics-wrapper';
+          for (const char of part) appendDecoratedCharacter(wrapper, char);
+          decoratedWord.appendChild(wrapper);
+          translatedWrap.appendChild(decoratedWord);
+        }
+      });
+    } else {
+      translatedWrap.textContent = translatedText;
+    }
+    p.appendChild(translatedWrap);
+  }
+  if (!parts.length) originalWrap.textContent = '\u00a0';
   return p;
 }
 
@@ -7201,6 +11221,7 @@ function renderKaraokeLyrics(text) {
   karaokeLyricsScrollBodies.forEach((body) => {
     if (!body) return;
     body.innerHTML = '';
+    karaokeLineCache.delete(body);
     if (!source.trim()) {
       const placeholder = document.createElement('p');
       placeholder.className = 'lyrics-placeholder karaoke-placeholder';
@@ -7286,6 +11307,8 @@ function applyKaraokeSettingsToUI() {
   karaokeModeEl.classList.toggle('karaoke-hide-neighbors', !karaokeShowNeighbors);
   karaokeModeEl.classList.toggle('karaoke-auto-follow', karaokeAutoFollowEnabled);
   karaokeModeEl.classList.toggle('karaoke-duet-enabled', karaokeDuetEnabled);
+  karaokeModeEl.classList.toggle('karaoke-decorated-lyrics', karaokeDecoratedLyricsEnabled);
+  if (karaokeSettingDecoratedLyrics) karaokeSettingDecoratedLyrics.checked = karaokeDecoratedLyricsEnabled;
   if (karaokeSettingDisplayMode) karaokeSettingDisplayMode.value = karaokeDisplayMode;
   if (karaokeSettingFontSize) karaokeSettingFontSize.value = String(karaokeFontSize);
   if (karaokeSettingFontSizeLabel) karaokeSettingFontSizeLabel.textContent = `${karaokeFontSize} px`;
@@ -7311,6 +11334,7 @@ function persistKaraokeSettings() {
     localStorage.setItem('glasstrackKaraokeFontSize', String(karaokeFontSize));
     localStorage.setItem('glasstrackKaraokeShowNeighbors', String(karaokeShowNeighbors));
     localStorage.setItem('glasstrackKaraokeAutoFollow', String(karaokeAutoFollowEnabled));
+    localStorage.setItem(KARAOKE_DECORATED_LYRICS_KEY, String(karaokeDecoratedLyricsEnabled));
     localStorage.setItem('glasstrackKaraokeDuetEnabled', String(karaokeDuetEnabled));
     localStorage.setItem('glasstrackKaraokeDuetNameA', karaokeDuetNameA);
     localStorage.setItem('glasstrackKaraokeDuetNameB', karaokeDuetNameB);
@@ -7386,6 +11410,14 @@ karaokeSettingAutoFollow?.addEventListener('change', () => {
   try { localStorage.setItem('glasstrackKaraokeAutoFollow', String(karaokeAutoFollowEnabled)); } catch (_) {}
   applyKaraokeSettingsToUI();
   syncKaraokeFollowButton();
+});
+karaokeSettingDecoratedLyrics?.addEventListener('change', () => {
+  karaokeDecoratedLyricsEnabled = !!karaokeSettingDecoratedLyrics.checked;
+  try { localStorage.setItem(KARAOKE_DECORATED_LYRICS_KEY, String(karaokeDecoratedLyricsEnabled)); } catch (_) {}
+  applyKaraokeSettingsToUI();
+  // Solo reconstruye la letra cuando el usuario cambia este ajuste, no en cada frame.
+  renderKaraokeLyrics(songList[currentIndex]?.lyrics || '');
+  try { activeAudio?.dispatchEvent(new Event('timeupdate')); } catch (_) {}
 });
 karaokeSettingDuet?.addEventListener('change', () => {
   karaokeDuetEnabled = karaokeSettingDuet.checked;
@@ -7499,7 +11531,7 @@ document.addEventListener('keydown', event => {
 // Usa marcas por palabra ya guardadas en el Estudio de Letras; no inventa tiempos.
 function updateKaraokeWords(activeLineEl, lineIndex, adjustedTime, totalLines, duration) {
   if (!activeLineEl) return;
-  const words = Array.from(activeLineEl.querySelectorAll('.karaoke-word'));
+  const words = getCachedKaraokeWords(activeLineEl);
   if (!words.length) return;
   const song = songList[currentIndex];
   const realWords = song && song.karaokeWords && song.karaokeWords[lineIndex];
@@ -7517,7 +11549,21 @@ function updateKaraokeWords(activeLineEl, lineIndex, adjustedTime, totalLines, d
     if (Number.isFinite(time) && time <= adjustedTime) activeWordIndex = i;
     else if (Number.isFinite(time)) break;
   }
-  words.forEach((word, index) => word.classList.toggle('word-active', index <= activeWordIndex));
+
+  // Actualiza solo las palabras que cruzan la marca temporal. La versión anterior
+  // alternaba la clase de todas las palabras en cada timeupdate (varias veces/segundo).
+  const previousIndex = karaokeActiveWordIndexCache.has(activeLineEl)
+    ? karaokeActiveWordIndexCache.get(activeLineEl)
+    : -2;
+  if (previousIndex === activeWordIndex) return;
+  if (previousIndex === -2) {
+    for (let i = 0; i <= activeWordIndex; i++) words[i]?.classList.add('word-active');
+  } else if (activeWordIndex > previousIndex) {
+    for (let i = previousIndex + 1; i <= activeWordIndex; i++) words[i]?.classList.add('word-active');
+  } else {
+    for (let i = activeWordIndex + 1; i <= previousIndex; i++) words[i]?.classList.remove('word-active');
+  }
+  karaokeActiveWordIndexCache.set(activeLineEl, activeWordIndex);
 }
 
 
@@ -7585,6 +11631,7 @@ if (toggleAnimMaster) {
     document.body.classList.toggle('anim-no-glide', !enabled);
     document.body.classList.toggle('anim-no-addsong', !enabled);
     document.body.classList.toggle('anim-no-modals', !enabled);
+    if (typeof syncMiniPlayer === 'function') syncMiniPlayer();
   });
 }
 if (toggleAnimGlide) {
@@ -8247,6 +12294,7 @@ if (btnClearCardStyle) {
     animations: document.getElementById('b32-perf-animations'),
     particles: document.getElementById('b32-perf-particles'),
     transitions: document.getElementById('b32-perf-transitions'),
+    glassTransparency: document.getElementById('b89-perf-glass-transparency'),
     blur: document.getElementById('b32-perf-blur'),
     visualizerQuality: document.getElementById('b32-perf-visualizer-quality'),
     backgroundQuality: document.getElementById('b32-perf-background-quality'),
@@ -8254,7 +12302,7 @@ if (btnClearCardStyle) {
   };
   const perfDefaults = {
     bgAnimation: true, shadows: true, coverEffects: true, animations: true,
-    particles: true, transitions: true, blur: 12, visualizerQuality: 'medium',
+    particles: true, transitions: true, glassTransparency: true, blur: 12, visualizerQuality: 'medium',
     backgroundQuality: 'medium', fps: 60
   };
   function readPerfCustom() {
@@ -8269,6 +12317,7 @@ if (btnClearCardStyle) {
         animations: d.animations !== false,
         particles: d.particles !== false,
         transitions: d.transitions !== false,
+        glassTransparency: d.glassTransparency !== false,
         blur: clampB31(d.blur, 0, 24, 12),
         visualizerQuality: ['low','medium','high'].includes(d.visualizerQuality) ? d.visualizerQuality : 'medium',
         backgroundQuality: ['low','medium','high'].includes(d.backgroundQuality) ? d.backgroundQuality : 'medium',
@@ -8285,6 +12334,7 @@ if (btnClearCardStyle) {
       animations: !!perfInputs.animations?.checked,
       particles: !!perfInputs.particles?.checked,
       transitions: !!perfInputs.transitions?.checked,
+      glassTransparency: perfInputs.glassTransparency ? !!perfInputs.glassTransparency.checked : true,
       blur: clampB31(perfInputs.blur?.value, 0, 24, 12),
       visualizerQuality: ['low','medium','high'].includes(perfInputs.visualizerQuality?.value) ? perfInputs.visualizerQuality.value : 'medium',
       backgroundQuality: ['low','medium','high'].includes(perfInputs.backgroundQuality?.value) ? perfInputs.backgroundQuality.value : 'medium',
@@ -8305,6 +12355,7 @@ if (btnClearCardStyle) {
     if (profile === '0') BODY.classList.add('graphics-level-0');
     else if (profile === '1') BODY.classList.add('graphics-level-1');
     else if (profile === 'custom') BODY.classList.add('b32-perf-custom');
+    if (profile !== 'custom') BODY.classList.remove('b89-no-glass-transparency');
   }
   function applyCustomPerf(data, persist = true) {
     BODY.classList.toggle('b32-no-bg-animation', !data.bgAnimation);
@@ -8313,6 +12364,7 @@ if (btnClearCardStyle) {
     BODY.classList.toggle('b32-no-animations', !data.animations);
     BODY.classList.toggle('b32-no-particles', !data.particles);
     BODY.classList.toggle('b32-no-transitions', !data.transitions);
+    BODY.classList.toggle('b89-no-glass-transparency', !data.glassTransparency);
     ROOT.style.setProperty('--b32-perf-blur', `${data.blur}px`);
     ROOT.style.setProperty('--b32-visualizer-bars', data.visualizerQuality === 'low' ? '20' : data.visualizerQuality === 'high' ? '48' : '32');
     ROOT.style.setProperty('--b32-background-quality', data.backgroundQuality);
@@ -8448,10 +12500,13 @@ if (btnClearCardStyle) {
       localStorage.removeItem('glasstrackB31BackgroundMode');
       localStorage.removeItem('glasstrackB31BackgroundValues');
       localStorage.removeItem('glasstrackB31PlayerCustomization');
+      localStorage.removeItem('glasstrackB31CoverBackgroundAnimation');
+      localStorage.removeItem('glasstrackB31CoverBackgroundAnimationIntensity');
 
       BODY.classList.remove(
         'b31-appearance-customized', 'b31-background-customized',
-        'b31-bg-solid', 'b31-bg-gradient', 'b31-bg-dynamic',
+        'b31-bg-solid', 'b31-bg-gradient', 'b31-bg-dynamic', 'b31-bg-cover-blur',
+        'b31-cover-motion-rotate', 'b31-cover-motion-breathe', 'b31-cover-motion-pulse', 'b31-cover-motion-drift',
         'b31-player-customized',
         'b31-player-hide-top-tools', 'b31-player-hide-cover', 'b31-player-hide-visualizer',
         'b31-player-hide-title', 'b31-player-hide-artist', 'b31-player-hide-progress',
@@ -8471,6 +12526,8 @@ if (btnClearCardStyle) {
       if (typeof renderB31AppearanceValues === 'function') renderB31AppearanceValues({ blur: 12, border: 0.08, shadow: 0.40, radius: 20 });
 
       if (selectBgMode) selectBgMode.value = 'stored';
+      if (typeof setCoverBgAnimation === 'function') setCoverBgAnimation('none', 30, false);
+      if (typeof syncCoverBgAnimationControls === 'function') syncCoverBgAnimationControls('stored');
       try {
         if (playerCustomControls.visualizer) playerCustomControls.visualizer.checked = true;
         if (toggleAudioVisualizerForB31) toggleAudioVisualizerForB31.checked = true;
@@ -9575,14 +13632,15 @@ window.addEventListener('pagehide', () => {
 // BUSCADOR DE BIBLIOTECA
 // ==========================================
 const librarySearchInput = document.getElementById('library-search');
-if (librarySearchInput) {
-  librarySearchInput.addEventListener('input', (e) => {
-    const term = e.target.value.trim().toLowerCase();
-    document.querySelectorAll('#playlist > li').forEach(item => {
-      const match = !term || item.textContent.toLowerCase().includes(term);
-      item.style.display = match ? '' : 'none';
-    });
+function applyLibrarySearchFilter() {
+  const term = normalizeLibrarySortText(librarySearchInput?.value || '');
+  document.querySelectorAll('#playlist > li').forEach(item => {
+    const match = !term || normalizeLibrarySortText(item.textContent).includes(term);
+    item.style.display = match ? '' : 'none';
   });
+}
+if (librarySearchInput) {
+  librarySearchInput.addEventListener('input', applyLibrarySearchFilter);
 }
 
 // ==========================================
@@ -9741,7 +13799,7 @@ function syncMobileNowPlaying() {
   const mnpPlayIcon = document.getElementById('mobile-np-play-icon');
   if (mnpCover && cover) mnpCover.src = cover.src;
   if (mnpTitle && title) mnpTitle.textContent = title.textContent;
-  if (mnpArtist && artist) mnpArtist.textContent = artist.textContent;
+  if (mnpArtist && artist) { const artistName = String(artist.textContent || '').trim(); mnpArtist.textContent = artistName && artistName !== '-' ? artistName : 'Artista desconocido'; }
   if (mnpPlayIcon && playIcon) mnpPlayIcon.innerHTML = playIcon.innerHTML;
 }
 
@@ -10072,11 +14130,12 @@ if (playerVisualizerCanvas && typeof ResizeObserver !== 'undefined') {
 // ==========================================
 let studioLines = []; // [{ time: segundos|null, text: "", instrumental: bool }]
 let studioTapIndex = 0;
+let studioLyricsAutosaveTimer = null;
 
 function parseLrcText(text) {
   const lines = text.split('\n');
   const result = [];
-  const timeTag = /\[(\d{2}):(\d{2})[.:](\d{2,3})\]/g;
+  const timeTag = /\[(\d{1,2}):(\d{2})[.:](\d{2,3})\]/g;
   lines.forEach(rawLine => {
     const matches = [...rawLine.matchAll(timeTag)];
     const cleanText = rawLine.replace(timeTag, '').trim();
@@ -10124,10 +14183,16 @@ function renderStudioList() {
     </li>`).join('');
 
   list.querySelectorAll('.studio-line-text').forEach(inp => {
-    inp.addEventListener('change', (e) => {
-      const idx = parseInt(e.target.dataset.idx, 10);
-      if (studioLines[idx]) { studioLines[idx].text = e.target.value; saveStudioLyrics(); }
-    });
+    const syncLineText = (event, immediate = false) => {
+      const idx = parseInt(event.target.dataset.idx, 10);
+      if (!studioLines[idx]) return;
+      studioLines[idx].text = event.target.value;
+      if (studioLyricsAutosaveTimer) clearTimeout(studioLyricsAutosaveTimer);
+      if (immediate) { studioLyricsAutosaveTimer = null; saveStudioLyrics(); }
+      else studioLyricsAutosaveTimer = setTimeout(() => { studioLyricsAutosaveTimer = null; saveStudioLyrics(); }, 420);
+    };
+    inp.addEventListener('input', event => syncLineText(event, false));
+    inp.addEventListener('change', event => syncLineText(event, true));
   });
   list.querySelectorAll('.studio-nudge-btn[data-nudge]').forEach(btn => {
     btn.addEventListener('click', (e) => {
@@ -10186,7 +14251,7 @@ if (btnStudioResetAll) {
     studioLines.forEach(l => { l.time = null; });
     studioTapIndex = 0;
     const song = songList[currentIndex];
-    if (song) song.karaokeWords = {};
+    if (song) { song.karaokeWords = {}; delete song.karaokeProgress; delete song.karaokeProgressByLine; }
     renderStudioList();
     saveStudioLyrics();
     showToast('Se borraron todos los tiempos. Puedes volver a calibrar desde cero.', 'info');
@@ -10200,6 +14265,10 @@ function saveStudioLyrics() {
   // de cada una siga coincidiendo con su línea real en el texto de la letra.
   song.lrcLines = studioLines.map(l => ({ time: l.time, text: l.text, instrumental: l.instrumental }));
   song.lyrics = studioLines.map(l => l.text).join('\n');
+  song.lyricsStudioProgress = {
+    nextLineIndex: Math.max(0, Math.min(studioLines.length, Number.isFinite(Number(studioTapIndex)) ? Number(studioTapIndex) : 0)),
+    updatedAt: new Date().toISOString()
+  };
   updateSongInDB(song);
   displayLyrics(song.lyrics);
 }
@@ -10216,8 +14285,23 @@ const btnStudioExport = document.getElementById('btn-studio-export');
 const btnStudioHelp = document.getElementById('btn-studio-help');
 const modalStudioHelp = document.getElementById('modal-studio-help');
 const btnCloseStudioHelp = document.getElementById('btn-close-studio-help');
-if (btnStudioHelp) btnStudioHelp.addEventListener('click', () => { playSFX('open'); openModal(modalStudioHelp); });
+const modalKaraokeHelp = document.getElementById('modal-karaoke-help');
+const btnCloseKaraokeHelp = document.getElementById('btn-close-karaoke-help');
+const modalTranslationHelp = document.getElementById('modal-translation-help');
+const btnCloseTranslationHelp = document.getElementById('btn-close-translation-help');
+function openContextualStudioHelp() {
+  playSFX('open');
+  const translationTabActive = !!document.getElementById('studio-tab-translation')?.classList.contains('active');
+  const karaokeTabActive = !!document.getElementById('studio-tab-karaoke')?.classList.contains('active');
+  openModal(translationTabActive ? modalTranslationHelp : (karaokeTabActive ? modalKaraokeHelp : modalStudioHelp));
+}
+if (btnStudioHelp) btnStudioHelp.addEventListener('click', openContextualStudioHelp);
 if (btnCloseStudioHelp) btnCloseStudioHelp.addEventListener('click', () => { playSFX('close'); closeModal(modalStudioHelp); });
+if (btnCloseKaraokeHelp) btnCloseKaraokeHelp.addEventListener('click', () => { playSFX('close'); closeModal(modalKaraokeHelp); });
+if (btnCloseTranslationHelp) btnCloseTranslationHelp.addEventListener('click', () => { playSFX('close'); closeModal(modalTranslationHelp); });
+if (modalKaraokeHelp) modalKaraokeHelp.addEventListener('click', e => { if (e.target === modalKaraokeHelp) closeModal(modalKaraokeHelp); });
+if (modalStudioHelp) modalStudioHelp.addEventListener('click', e => { if (e.target === modalStudioHelp) closeModal(modalStudioHelp); });
+if (modalTranslationHelp) modalTranslationHelp.addEventListener('click', e => { if (e.target === modalTranslationHelp) closeModal(modalTranslationHelp); });
 const btnStudioDistribute = document.getElementById('btn-studio-distribute');
 const studioProgressContainer = document.getElementById('studio-progress-container');
 const studioProgress = document.getElementById('studio-progress');
@@ -10236,12 +14320,21 @@ if (btnLyricsStudio) {
 
     if (song.lrcLines && song.lrcLines.length > 0) {
       studioLines = song.lrcLines.map(l => ({ ...l }));
-    } else if (song.lyrics) {
+    } else if (song.lyrics && !/^\s*(?:no hay letra cargada|no hay letra disponible|sin letra disponible)\.?\s*$/i.test(String(song.lyrics))) {
       studioLines = parseTxtText(song.lyrics);
     } else {
       studioLines = [];
     }
-    studioTapIndex = 0;
+    const firstUntimedLine = studioLines.findIndex(line => line.time === null || line.time === undefined || !Number.isFinite(Number(line.time)));
+    const savedLineProgress = Number(song.lyricsStudioProgress?.nextLineIndex);
+    if (Number.isInteger(savedLineProgress) && savedLineProgress >= 0 && savedLineProgress < studioLines.length &&
+        (studioLines[savedLineProgress].time === null || studioLines[savedLineProgress].time === undefined || !Number.isFinite(Number(studioLines[savedLineProgress].time)))) {
+      studioTapIndex = savedLineProgress;
+    } else if (firstUntimedLine >= 0) {
+      studioTapIndex = firstUntimedLine;
+    } else {
+      studioTapIndex = studioLines.length;
+    }
     renderStudioList();
     document.querySelectorAll('.studio-speed-btn').forEach(b => b.classList.toggle('active', b.dataset.speed === '1'));
     // Siempre arranca en la pestaña de Letras Normales, aunque la última vez hayas usado Karaoke
@@ -10253,6 +14346,7 @@ if (btnLyricsStudio) {
 if (btnCloseStudio) {
   btnCloseStudio.addEventListener('click', () => {
     playSFX('close');
+    if (studioLyricsAutosaveTimer) { clearTimeout(studioLyricsAutosaveTimer); studioLyricsAutosaveTimer = null; saveStudioLyrics(); }
     if (lyricsStudioEl) lyricsStudioEl.classList.remove('active');
     applyAudioEngineSettings(); // restablece la velocidad real (la del Estudio era solo temporal)
   });
@@ -10264,7 +14358,7 @@ function handleStudioFile(file) {
   const reader = new FileReader();
   reader.onload = (e) => {
     const text = e.target.result;
-    const isLrc = file.name.toLowerCase().endsWith('.lrc') || /\[\d{2}:\d{2}/.test(text);
+    const isLrc = /\.(?:lrc|lrx)$/i.test(file.name) || /\[\d{2}:\d{2}/.test(text);
     studioLines = isLrc ? parseLrcText(text) : parseTxtText(text);
     studioTapIndex = studioLines.findIndex(l => l.time === null);
     if (studioTapIndex === -1) studioTapIndex = studioLines.length;
@@ -10287,14 +14381,82 @@ if (studioDropzone) {
 if (btnStudioBrowse) btnStudioBrowse.addEventListener('click', () => { if (inputStudioFile) inputStudioFile.click(); });
 if (inputStudioFile) inputStudioFile.addEventListener('change', (e) => handleStudioFile(e.target.files[0]));
 
-// Tap-Sync: marca el segundo exacto en la línea actual y pasa a la siguiente
+// TAP SYNC: marca líneas en Letras Normales y palabras secuenciales en Calibración Karaoke.
 let studioTabMode = 'lines'; // 'lines' | 'karaoke'
+let karaokeTapLineIndex = -1;
+let karaokeTapWordIndex = 0;
+let karaokeLastTappedLineIndex = -1;
+let karaokeLastTappedWordIndex = -1;
+
+function syncTapSyncButtonMode() {
+  if (!btnTapSync) return;
+  const karaokeMode = studioTabMode === 'karaoke';
+  const translationMode = studioTabMode === 'translation';
+  btnTapSync.classList.toggle('tap-sync-karaoke-mode', karaokeMode);
+  btnTapSync.disabled = translationMode;
+  btnTapSync.setAttribute('aria-hidden', String(translationMode));
+  btnTapSync.setAttribute('aria-label', translationMode ? 'TAP SYNC no se utiliza en Calibrar traducción' : (karaokeMode
+    ? 'Tap Sync: marcar la siguiente palabra de Karaoke'
+    : 'Tap Sync: marcar el tiempo de la línea actual'));
+  const hint = document.getElementById('btn-tap-sync-mode-hint');
+  if (hint) hint.textContent = translationMode ? 'solo calibración de letras/Karaoke' : (karaokeMode ? '(siguiente palabra · espacio)' : '(o barra espaciadora)');
+}
+syncTapSyncButtonMode();
+
+function getOrCreateKaraokeWordTimes(lineIndex) {
+  const song = songList[currentIndex];
+  if (!song || lineIndex < 0 || !studioLines[lineIndex]) return [];
+  if (!song.karaokeWords || typeof song.karaokeWords !== 'object') song.karaokeWords = {};
+  if (!Array.isArray(song.karaokeWords[lineIndex])) {
+    song.karaokeWords[lineIndex] = generateWordTimes(lineIndex);
+    updateSongInDB(song);
+  }
+  return song.karaokeWords[lineIndex];
+}
 
 function doTapSync() {
-  if (studioTabMode === 'karaoke') { showToast('Tap-Sync está desactivado en la pestaña de Calibración Karaoke.', 'error'); return; }
-  if (studioLines.length === 0) return;
-  if (studioTapIndex >= studioLines.length) { showToast('Ya marcaste todas las líneas.', 'info', 2000); return; }
-  studioLines[studioTapIndex].time = activeAudio.currentTime || 0;
+  if (studioTabMode === 'translation') { showToast('TAP SYNC no se utiliza en Calibrar traducción.', 'info', 2500); return; }
+  if (studioLines.length === 0) {
+    showToast('Primero carga o crea una letra en el Estudio de Letras.', 'info', 2500);
+    return;
+  }
+
+  if (studioTabMode === 'karaoke') {
+    const currentTime = Number(activeAudio?.currentTime) || 0;
+    const lineIndex = getActiveStudioLineIndex(currentTime);
+    if (lineIndex < 0 || !studioLines[lineIndex] || studioLines[lineIndex].time === null) {
+      showToast('Primero marca el inicio de las líneas en Letras Normales; después usa TAP SYNC en Karaoke.', 'error', 4000);
+      return;
+    }
+    const wordTimes = getOrCreateKaraokeWordTimes(lineIndex);
+    if (!wordTimes.length) {
+      showToast('Esta línea no contiene palabras para calibrar.', 'info', 2500);
+      return;
+    }
+    if (karaokeTapLineIndex !== lineIndex) {
+      restoreKaraokeProgressForLine(songList[currentIndex], lineIndex, wordTimes.length);
+    }
+    if (karaokeTapWordIndex >= wordTimes.length) {
+      showToast('Ya marcaste todas las palabras de esta línea. Toca una palabra concreta para corregirla.', 'info', 3200);
+      return;
+    }
+    const wordIndex = karaokeTapWordIndex;
+    wordTimes[wordIndex].time = currentTime;
+    karaokeLastTappedLineIndex = lineIndex;
+    karaokeLastTappedWordIndex = wordIndex;
+    karaokeTapWordIndex = wordIndex + 1;
+    persistKaraokeProgress(songList[currentIndex], lineIndex, karaokeTapWordIndex, wordIndex);
+    updateSongInDB(songList[currentIndex]);
+    renderKaraokeWords(lineIndex);
+    updateKaraokeLineProgress(lineIndex, currentTime);
+    return;
+  }
+
+  if (studioTapIndex >= studioLines.length) {
+    showToast('Ya marcaste todas las líneas.', 'info', 2000);
+    return;
+  }
+  studioLines[studioTapIndex].time = Number(activeAudio?.currentTime) || 0;
   studioTapIndex++;
   renderStudioList();
   saveStudioLyrics();
@@ -10303,10 +14465,13 @@ function doTapSync() {
 }
 if (btnTapSync) btnTapSync.addEventListener('click', () => { playSFX('click'); doTapSync(); });
 document.addEventListener('keydown', (e) => {
-  if (lyricsStudioEl && lyricsStudioEl.classList.contains('active') && e.code === 'Space' && e.target.tagName !== 'INPUT') {
-    e.preventDefault();
-    doTapSync();
-  }
+  if (!lyricsStudioEl || !lyricsStudioEl.classList.contains('active') || studioTabMode === 'translation' || e.code !== 'Space' || e.repeat) return;
+  const target = e.target;
+  if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+  // Los demás botones conservan su activación normal con Espacio; TAP SYNC sigue siendo un atajo.
+  if (target?.closest?.('button') && !target.closest('#btn-tap-sync')) return;
+  e.preventDefault();
+  doTapSync();
 });
 
 if (btnStudioPlayPause) btnStudioPlayPause.addEventListener('click', () => { if (playBtn) playBtn.click(); });
@@ -10377,22 +14542,13 @@ if (btnStudioDistribute) {
   });
 }
 
-// Exportar como .lrc (copia y descarga)
+// B77: el botón abre opciones; la exportación de la canción actual sigue disponible.
 if (btnStudioExport) {
   btnStudioExport.addEventListener('click', () => {
     playSFX('click');
-    const timed = studioLines.filter(l => l.time !== null).sort((a, b) => a.time - b.time);
-    if (timed.length === 0) { showToast('Todavía no hay líneas con tiempo marcado.', 'error'); return; }
-    const lrcText = timed.map(l => `[${formatLrcTime(l.time)}]${l.instrumental ? '[Instrumental] ' : ''}${l.text}`).join('\n');
-    const song = songList[currentIndex];
-    const blob = new Blob([lrcText], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = `${(song ? song.title : 'letra')}.lrc`;
-    document.body.appendChild(a); a.click(); a.remove();
-    URL.revokeObjectURL(url);
-    if (navigator.clipboard) navigator.clipboard.writeText(lrcText).catch(() => {});
-    showToast('Archivo .lrc descargado (y copiado al portapapeles).', 'info');
+    const modal = document.getElementById('modal-studio-export');
+    if (modal) openModal(modal);
+    refreshB77ExportSongList();
   });
 }
 
@@ -10444,45 +14600,50 @@ setInterval(() => {
 // ==========================================
 const studioTabLines = document.getElementById('studio-tab-lines');
 const studioTabKaraoke = document.getElementById('studio-tab-karaoke');
+const studioTabTranslation = document.getElementById('studio-tab-translation');
 const studioLineList = document.getElementById('studio-line-list');
 const studioDropzoneEl = document.getElementById('studio-dropzone');
-const studioBatchRow = document.querySelector('.studio-batch-row');
+const studioBatchRows = Array.from(document.querySelectorAll('.studio-batch-row'));
+const studioBatchRow = studioBatchRows[0] || null;
 const studioKaraokePanel = document.getElementById('studio-karaoke-panel');
+const studioTranslationPanel = document.getElementById('studio-translation-panel');
 let karaokeRenderedLineIndex = null;
 
 function songHasCalibratedLines() {
   return studioLines.some(l => l.time !== null && l.time !== undefined);
 }
-
-if (studioTabLines) {
-  studioTabLines.addEventListener('click', () => {
-    playSFX('click');
-    studioTabMode = 'lines';
-    studioTabLines.classList.add('active');
-    if (studioTabKaraoke) studioTabKaraoke.classList.remove('active');
-    if (studioLineList) studioLineList.classList.remove('hidden');
-    if (studioDropzoneEl) studioDropzoneEl.classList.remove('hidden');
-    if (studioBatchRow) studioBatchRow.classList.remove('hidden');
-    if (studioKaraokePanel) studioKaraokePanel.classList.add('hidden');
+function activateStudioTab(mode, options = {}) {
+  if (mode === 'karaoke' && !songHasCalibratedLines()) {
+    if (!options.silent) showToast('Primero marca los tiempos de las líneas en Letras Normales.', 'error', 4500);
+    return false;
+  }
+  studioTabMode = mode;
+  [[studioTabLines, 'lines'], [studioTabKaraoke, 'karaoke'], [studioTabTranslation, 'translation']].forEach(([button, key]) => {
+    if (!button) return;
+    const isActive = key === mode;
+    button.classList.toggle('active', isActive);
+    button.setAttribute('aria-selected', String(isActive));
   });
+  if (studioLineList) studioLineList.classList.toggle('hidden', mode !== 'lines');
+  if (studioDropzoneEl) studioDropzoneEl.classList.toggle('hidden', mode !== 'lines');
+  studioBatchRows.forEach(row => row.classList.toggle('hidden', mode !== 'lines'));
+  if (studioKaraokePanel) studioKaraokePanel.classList.toggle('hidden', mode !== 'karaoke');
+  if (studioTranslationPanel) {
+    studioTranslationPanel.classList.toggle('hidden', mode !== 'translation');
+    studioTranslationPanel.setAttribute('aria-hidden', String(mode !== 'translation'));
+  }
+  if (lyricsStudioEl) lyricsStudioEl.classList.toggle('translation-active', mode === 'translation');
+  syncTapSyncButtonMode();
+  if (mode === 'karaoke') {
+    karaokeRenderedLineIndex = null;
+    karaokeTapLineIndex = -1;
+  }
+  if (mode === 'translation' && typeof b77PrepareTranslationEditorForStudio === 'function') b77PrepareTranslationEditorForStudio();
+  return true;
 }
-if (studioTabKaraoke) {
-  studioTabKaraoke.addEventListener('click', () => {
-    playSFX('click');
-    if (!songHasCalibratedLines()) {
-      showToast('No puedes entrar aquí, primero tienes que calibrar las letras normales.', 'error', 5000);
-      return;
-    }
-    studioTabMode = 'karaoke';
-    studioTabKaraoke.classList.add('active');
-    if (studioTabLines) studioTabLines.classList.remove('active');
-    if (studioLineList) studioLineList.classList.add('hidden');
-    if (studioDropzoneEl) studioDropzoneEl.classList.add('hidden');
-    if (studioBatchRow) studioBatchRow.classList.add('hidden');
-    if (studioKaraokePanel) studioKaraokePanel.classList.remove('hidden');
-    karaokeRenderedLineIndex = null; // fuerza a redibujar la línea actual ya
-  });
-}
+if (studioTabLines) studioTabLines.addEventListener('click', () => { playSFX('click'); activateStudioTab('lines'); });
+if (studioTabKaraoke) studioTabKaraoke.addEventListener('click', () => { playSFX('click'); activateStudioTab('karaoke'); });
+if (studioTabTranslation) studioTabTranslation.addEventListener('click', () => { playSFX('click'); if (typeof b77OpenTranslationEditor === 'function') b77OpenTranslationEditor(); else activateStudioTab('translation'); });
 
 // Reparte parejo el tiempo entre las palabras de una línea, entre su inicio y el inicio
 // de la siguiente línea con tiempo (o +3s si es la última). Es solo el punto de partida:
@@ -10490,7 +14651,7 @@ if (studioTabKaraoke) {
 function generateWordTimes(lineIndex) {
   const line = studioLines[lineIndex];
   if (!line || line.time === null) return [];
-  const words = line.text.split(' ').filter(w => w !== '');
+  const words = String(line.text || '').trim().split(/\s+/).filter(Boolean);
   let nextTime = line.time + 3;
   for (let i = lineIndex + 1; i < studioLines.length; i++) {
     if (studioLines[i].time !== null) { nextTime = studioLines[i].time; break; }
@@ -10499,94 +14660,214 @@ function generateWordTimes(lineIndex) {
   return words.map((word, i) => ({ word, time: line.time + (span * i) / words.length }));
 }
 
+function persistKaraokeProgress(song, lineIndex, nextWordIndex, lastTappedWordIndex = -1) {
+  if (!song || !Number.isInteger(Number(lineIndex)) || Number(lineIndex) < 0) return;
+  const line = Number(lineIndex);
+  const next = Math.max(0, Number(nextWordIndex) || 0);
+  const last = Number.isInteger(Number(lastTappedWordIndex)) ? Number(lastTappedWordIndex) : -1;
+  song.karaokeProgressByLine = song.karaokeProgressByLine && typeof song.karaokeProgressByLine === 'object'
+    ? song.karaokeProgressByLine : {};
+  const prior = song.karaokeProgressByLine[line] && typeof song.karaokeProgressByLine[line] === 'object'
+    ? song.karaokeProgressByLine[line] : {};
+  const marked = Array.isArray(prior.markedWordIndices) ? prior.markedWordIndices.map(Number).filter(Number.isInteger) : [];
+  if (last >= 0 && !marked.includes(last)) marked.push(last);
+  song.karaokeProgressByLine[line] = {
+    nextWordIndex: next,
+    lastTappedWordIndex: last,
+    markedWordIndices: marked.sort((a, b) => a - b),
+    complete: next > 0 && next >= Math.max(next, Array.isArray(song.karaokeWords?.[line]) ? song.karaokeWords[line].length : next),
+    updatedAt: new Date().toISOString()
+  };
+  // Compatibilidad con B77: mantiene también el último renglón editado como resumen.
+  song.karaokeProgress = { lineIndex: line, nextWordIndex: next, lastTappedWordIndex: last, updatedAt: song.karaokeProgressByLine[line].updatedAt };
+}
+function restoreKaraokeProgressForLine(song, lineIndex, wordCount) {
+  const byLine = song?.karaokeProgressByLine && typeof song.karaokeProgressByLine === 'object'
+    ? song.karaokeProgressByLine[String(lineIndex)] : null;
+  const legacy = song?.karaokeProgress;
+  const progress = byLine || (legacy && Number(legacy.lineIndex) === Number(lineIndex) ? legacy : null);
+  if (progress) {
+    karaokeTapLineIndex = Number(lineIndex);
+    karaokeTapWordIndex = Math.max(0, Math.min(Number(wordCount) || 0, Number(progress.nextWordIndex) || 0));
+    karaokeLastTappedLineIndex = Number(lineIndex);
+    const last = Number(progress.lastTappedWordIndex);
+    karaokeLastTappedWordIndex = Number.isInteger(last) && last >= 0 && last < (Number(wordCount) || 0) ? last : -1;
+    return true;
+  }
+  karaokeTapLineIndex = Number(lineIndex);
+  karaokeTapWordIndex = 0;
+  karaokeLastTappedLineIndex = -1;
+  karaokeLastTappedWordIndex = -1;
+  return false;
+}
 function renderKaraokeWords(lineIndex) {
   const wordsContainer = document.getElementById('studio-karaoke-words');
   const prevLineEl = document.getElementById('studio-karaoke-prev-line');
   const nextLineEl = document.getElementById('studio-karaoke-next-line');
   if (!wordsContainer) return;
+  // Mantén sincronizado el índice renderizado incluso cuando el usuario pulsa TAP SYNC
+  // justo al cruzar a la siguiente línea, antes del siguiente ciclo del temporizador.
+  karaokeRenderedLineIndex = lineIndex;
 
   if (lineIndex < 0 || !studioLines[lineIndex]) {
     wordsContainer.innerHTML = '<p class="empty-msg">Esperando a que suene una línea con tiempo asignado...</p>';
     if (prevLineEl) prevLineEl.textContent = '';
     if (nextLineEl) nextLineEl.textContent = '';
+    updateKaraokeLineProgress(lineIndex, Number(activeAudio?.currentTime) || 0);
     return;
   }
 
-  if (prevLineEl) prevLineEl.textContent = studioLines[lineIndex - 1] ? studioLines[lineIndex - 1].text : '';
-  if (nextLineEl) nextLineEl.textContent = studioLines[lineIndex + 1] ? studioLines[lineIndex + 1].text : '';
+  if (prevLineEl) prevLineEl.textContent = studioLines[lineIndex - 1] ? 'Anterior: ' + studioLines[lineIndex - 1].text : '';
+  if (nextLineEl) nextLineEl.textContent = studioLines[lineIndex + 1] ? 'Siguiente: ' + studioLines[lineIndex + 1].text : '';
 
-  const song = songList[currentIndex];
-  if (!song.karaokeWords) song.karaokeWords = {};
-  if (!song.karaokeWords[lineIndex]) {
-    song.karaokeWords[lineIndex] = generateWordTimes(lineIndex);
-    updateSongInDB(song);
-  }
-  const wordTimes = song.karaokeWords[lineIndex];
+  const wordTimes = getOrCreateKaraokeWordTimes(lineIndex);
+  if (karaokeTapLineIndex !== lineIndex) restoreKaraokeProgressForLine(songList[currentIndex], lineIndex, wordTimes.length);
 
-  wordsContainer.innerHTML = wordTimes.map((w, i) => `
-    <div class="studio-karaoke-word-chip" data-line="${lineIndex}" data-word="${i}">
-      <button class="studio-karaoke-word-text" data-line="${lineIndex}" data-word="${i}" title="Tócala justo cuando se cante">${w.word}</button>
+  wordsContainer.innerHTML = wordTimes.map((w, i) => {
+    const lineProgress = songList[currentIndex]?.karaokeProgressByLine?.[String(lineIndex)];
+    const markedWordIndices = Array.isArray(lineProgress?.markedWordIndices) ? lineProgress.markedWordIndices.map(Number) : [];
+    const targetWord = lineIndex === karaokeTapLineIndex && i === karaokeTapWordIndex && karaokeTapWordIndex < wordTimes.length;
+    const recordedWord = markedWordIndices.includes(i) || (lineIndex === karaokeLastTappedLineIndex && i === karaokeLastTappedWordIndex);
+    return `
+    <div class="studio-karaoke-word-chip${targetWord ? ' is-tap-target' : ''}${recordedWord ? ' is-tap-recorded' : ''}" data-line="${lineIndex}" data-word="${i}"${targetWord ? ' aria-current="true"' : ''}>
+      <button type="button" class="studio-karaoke-word-text" data-line="${lineIndex}" data-word="${i}" title="Tócala justo cuando se cante para fijar o corregir su tiempo">${escapeHtmlStream(String(w.word ?? ''))}</button>
       <span class="studio-karaoke-word-time">${formatLrcTime(w.time)}</span>
       <div class="studio-karaoke-word-btns">
-        <button class="studio-nudge-btn" data-nudge="-100">-100</button>
-        <button class="studio-nudge-btn" data-nudge="-50">-50</button>
-        <button class="studio-nudge-btn" data-nudge="50">+50</button>
-        <button class="studio-nudge-btn" data-nudge="100">+100</button>
+        <button type="button" class="studio-nudge-btn" data-nudge="-100" aria-label="Restar 100 milisegundos">-100</button>
+        <button type="button" class="studio-nudge-btn" data-nudge="-50" aria-label="Restar 50 milisegundos">-50</button>
+        <button type="button" class="studio-nudge-btn" data-nudge="50" aria-label="Sumar 50 milisegundos">+50</button>
+        <button type="button" class="studio-nudge-btn" data-nudge="100" aria-label="Sumar 100 milisegundos">+100</button>
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 
-  // Tap-sync por palabra: tócala justo cuando se cante y le marca su tiempo real
+  // Evita que pulsaciones o arrastres sobre las palabras activen la selección de texto del navegador.
+  wordsContainer.onselectstart = (event) => { event.preventDefault(); return false; };
+
   wordsContainer.querySelectorAll('.studio-karaoke-word-text').forEach(btn => {
     btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
       playSFX('click');
       const li = parseInt(e.currentTarget.dataset.line, 10);
       const wi = parseInt(e.currentTarget.dataset.word, 10);
       const song2 = songList[currentIndex];
-      if (song2.karaokeWords && song2.karaokeWords[li] && song2.karaokeWords[li][wi]) {
-        song2.karaokeWords[li][wi].time = activeAudio.currentTime || 0;
+      const times = song2?.karaokeWords?.[li];
+      if (times && times[wi]) {
+        times[wi].time = Number(activeAudio?.currentTime) || 0;
+        karaokeTapLineIndex = li;
+        karaokeLastTappedLineIndex = li;
+        karaokeLastTappedWordIndex = wi;
+        karaokeTapWordIndex = wi + 1;
+        persistKaraokeProgress(song2, li, karaokeTapWordIndex, wi);
         updateSongInDB(song2);
         renderKaraokeWords(li);
+        updateKaraokeLineProgress(li, Number(activeAudio?.currentTime) || 0);
       }
     });
   });
 
   wordsContainer.querySelectorAll('.studio-nudge-btn').forEach(btn => {
     btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
       playSFX('click');
       const chip = e.currentTarget.closest('.studio-karaoke-word-chip');
+      if (!chip) return;
       const li = parseInt(chip.dataset.line, 10);
       const wi = parseInt(chip.dataset.word, 10);
       const delta = parseInt(e.currentTarget.dataset.nudge, 10) / 1000;
       const song2 = songList[currentIndex];
-      if (song2.karaokeWords && song2.karaokeWords[li] && song2.karaokeWords[li][wi]) {
-        song2.karaokeWords[li][wi].time = Math.max(0, song2.karaokeWords[li][wi].time + delta);
+      const times = song2?.karaokeWords?.[li];
+      if (times && times[wi]) {
+        times[wi].time = Math.max(0, (Number(times[wi].time) || 0) + delta);
+        const savedProgress = Number(song2?.karaokeProgressByLine?.[String(li)]?.nextWordIndex) || 0;
+        persistKaraokeProgress(song2, li, Math.max(savedProgress, wi + 1), wi);
         updateSongInDB(song2);
         renderKaraokeWords(li);
+        updateKaraokeLineProgress(li, Number(activeAudio?.currentTime) || 0);
       }
     });
   });
+
+  updateKaraokeLineProgress(lineIndex, Number(activeAudio?.currentTime) || 0);
 }
 
-// Se conecta al mismo reloj que ya sigue la línea activa del Estudio
+function updateKaraokeLineProgress(lineIndex, currentTime) {
+  const bar = document.getElementById('studio-karaoke-line-progress');
+  const label = document.getElementById('studio-karaoke-line-progress-label');
+  const status = document.getElementById('studio-karaoke-tap-status');
+  if (lineIndex < 0 || !studioLines[lineIndex]) {
+    if (bar) bar.style.width = '0%';
+    if (label) label.textContent = 'Progreso de la línea actual';
+    if (status) status.textContent = 'Primero marca los tiempos de las líneas en Letras Normales.';
+    return;
+  }
+
+  const line = studioLines[lineIndex];
+  const startTime = Number(line.time) || 0;
+  let endTime = NaN;
+  for (let i = lineIndex + 1; i < studioLines.length; i++) {
+    if (studioLines[i].time !== null && studioLines[i].time !== undefined && Number(studioLines[i].time) > startTime) {
+      endTime = Number(studioLines[i].time);
+      break;
+    }
+  }
+  if (!Number.isFinite(endTime)) {
+    const duration = Number(activeAudio?.duration) || 0;
+    endTime = duration > startTime ? duration : startTime + 3;
+  }
+  if (endTime <= startTime) endTime = startTime + 3;
+  const percent = Math.min(100, Math.max(0, ((Number(currentTime) || 0) - startTime) / (endTime - startTime) * 100));
+  if (bar) bar.style.width = percent.toFixed(2) + '%';
+
+  const wordTimes = getOrCreateKaraokeWordTimes(lineIndex);
+  const total = wordTimes.length;
+  const nextIdx = Math.min(karaokeTapWordIndex, total);
+  if (label) label.textContent = total
+    ? `Progreso de la línea actual · palabra ${Math.min(nextIdx + (nextIdx < total ? 1 : 0), total)} de ${total}`
+    : 'La línea actual no contiene palabras';
+  if (status) {
+    if (!total) status.textContent = 'No hay palabras para marcar en esta línea.';
+    else if (nextIdx >= total) status.textContent = 'Línea completa. Puedes tocar una palabra concreta para corregir su tiempo.';
+    else {
+      const nextWord = String(wordTimes[nextIdx]?.word ?? '').trim();
+      const justMarked = karaokeLastTappedLineIndex === lineIndex && karaokeLastTappedWordIndex >= 0
+        ? String(wordTimes[karaokeLastTappedWordIndex]?.word ?? '').trim() : '';
+      status.textContent = justMarked
+        ? `Anterior: «${justMarked}» · Siguiente: «${nextWord}» · pulsa TAP SYNC cuando se cante`
+        : `Anterior: — · Siguiente: «${nextWord}» · pulsa TAP SYNC cuando se cante`;
+    }
+  }
+}
+
+// Actualiza el progreso musical de la línea y el cursor de palabras mientras la canción avanza.
 setInterval(() => {
   if (!lyricsStudioEl || !lyricsStudioEl.classList.contains('active') || studioTabMode !== 'karaoke') return;
-  const activeIdx = getActiveStudioLineIndex(activeAudio.currentTime || 0);
+  const currentTime = Number(activeAudio?.currentTime) || 0;
+  const activeIdx = getActiveStudioLineIndex(currentTime);
   if (activeIdx !== karaokeRenderedLineIndex) {
     karaokeRenderedLineIndex = activeIdx;
+    // renderKaraokeWords restaura el progreso persistido de esa línea si existe.
     renderKaraokeWords(activeIdx);
   }
-}, 300);
+  updateKaraokeLineProgress(activeIdx, currentTime);
+}, 180);
 
 // ==========================================
 // LETRAS DECORADAS EN MODO CINE
 // ==========================================
 function syncCinemaDecoratedButton() {
   if (!cinemaLyricsStyleBtn || !toggleDecoratedLyrics) return;
-  const decorated = !!toggleDecoratedLyrics.checked;
+  const translationView = Math.max(0, Math.min(3, Number(lyricsTranslationDisplayMode) || 0)) !== 0;
+  const decorated = translationView ? cinemaTranslationOriginalDecorated : !!toggleDecoratedLyrics.checked;
   cinemaLyricsStyleBtn.classList.toggle('decorated', decorated);
   cinemaLyricsStyleBtn.classList.toggle('normal', !decorated);
+  cinemaLyricsStyleBtn.classList.toggle('translation-text-decorated', translationView && cinemaTranslationTextDecorated);
   cinemaLyricsStyleBtn.setAttribute('aria-pressed', String(decorated));
-  cinemaLyricsStyleBtn.title = decorated ? 'Cambiar a letras normales' : 'Cambiar a letras decoradas';
+  cinemaLyricsStyleBtn.title = translationView
+    ? `Clic izquierdo: ${decorated ? 'letra original normal' : 'decorar letra original'}. Clic derecho: ${cinemaTranslationTextDecorated ? 'quitar decoración de la traducción' : 'decorar también la traducción'}.`
+    : (decorated ? 'Cambiar a letras normales' : 'Cambiar a letras decoradas');
   cinemaLyricsStyleBtn.setAttribute('aria-label', cinemaLyricsStyleBtn.title);
   const image = cinemaLyricsStyleBtn.querySelector('img');
   const letter = cinemaLyricsStyleBtn.querySelector('span');
@@ -10607,9 +14888,25 @@ if (cinemaLyricsStyleBtn) {
   }
   cinemaLyricsStyleBtn.addEventListener('click', () => {
     if (!toggleDecoratedLyrics) return;
+    if (Math.max(0, Math.min(3, Number(lyricsTranslationDisplayMode) || 0)) !== 0) {
+      cinemaTranslationOriginalDecorated = !cinemaTranslationOriginalDecorated;
+      syncCinemaDecoratedButton();
+      const song = songList[currentIndex];
+      if (song) displayLyrics(song.lyrics || getSongLyricLines(song).join('\n'));
+      return;
+    }
     toggleDecoratedLyrics.checked = !toggleDecoratedLyrics.checked;
     toggleDecoratedLyrics.dispatchEvent(new Event('change', { bubbles: true }));
     syncCinemaDecoratedButton();
+  });
+  cinemaLyricsStyleBtn.addEventListener('contextmenu', event => {
+    if (Math.max(0, Math.min(3, Number(lyricsTranslationDisplayMode) || 0)) === 0) return;
+    event.preventDefault();
+    cinemaTranslationTextDecorated = !cinemaTranslationTextDecorated;
+    syncCinemaDecoratedButton();
+    const song = songList[currentIndex];
+    if (song) displayLyrics(song.lyrics || getSongLyricLines(song).join('\n'));
+    showToast(cinemaTranslationTextDecorated ? 'Letras decoradas activadas también para la traducción.' : 'La traducción vuelve al estilo normal.', 'info', 2200);
   });
 }
 
@@ -10629,6 +14926,10 @@ if (toggleDecoratedLyrics) {
       enabled ? 'true' : 'false'
     );
 
+    if (Math.max(0, Math.min(3, Number(lyricsTranslationDisplayMode) || 0)) !== 0) {
+      cinemaTranslationOriginalDecorated = enabled;
+      cinemaTranslationTextDecorated = enabled;
+    }
     if (typeof syncCinemaDecoratedButton === 'function') syncCinemaDecoratedButton();
 
     if (typeof playSFX === 'function') {
@@ -17013,285 +21314,6 @@ if (typeof document !== 'undefined') {
 
 
 /* =========================================================
-   GLASSTRACK PRO — SPLASH SCREEN HUD / INTRO v2.5 PRO
-   ========================================================= */
-(() => {
-  'use strict';
-
-  const INTRO_KEY = 'glasstrack_intro_seen';
-  const TARGET_COUNT = 1230;
-  const TIPS_LIST = [
-    "Atajo HUD: Presiona F7 para ocultar o mostrar instantáneamente todos los botones e íconos de la pantalla.",
-    "Control de Reproducción: Usa la Barra Espaciadora para pausar o reanudar tu música en cualquier momento.",
-    "Importación Rápida: Arrastra y suelta archivos .sim o .sims directamente a la ventana para añadirlos a tu biblioteca.",
-    "Modo Enfoque: Presiona la tecla F para activar el Modo Enfoque y escuchar música sin distracciones.",
-    "Menú de Experiencias: La tecla M abre directamente el menú flotante con los modos de visualización.",
-    "Transparencia Glass: Ajusta el nivel de opacidad del efecto cristal desde el panel de Ajustes Generales.",
-    "Cierre Rápido: Presiona Esc para cerrar de inmediato cualquier ventana o menú que tengas abierto.",
-    "Letras Decoradas: En el Modo Karaoke, activa las letras decoradas para una animación tipo concierto.",
-    "Balance de Audio: Usa el ajuste L/R en la configuración de sonido si usas audífonos con volumen descompensado.",
-    "Graves Intensos: El ecualizador avanzado permite activar el realce de bajos en canciones de mucho ritmo.",
-    "Estilo Karaoke: Cambia entre fondo difuminado o negro sólido para leer las letras cómodamente.",
-    "Rendimiento: Si notas tirones de pantalla, desactiva las animaciones secundarias en Ajustes.",
-    "Persistencia Local: Tu biblioteca y configuraciones se guardan automáticamente en IndexedDB.",
-    "Barra de Tiempo: Haz clic sobre la barra de progreso para saltar al segundo exacto de la pista.",
-    "Normalizador: Activa la normalización de volumen para evitar saltos bruscos entre distintas canciones.",
-    "Velocidad de Canto: Puedes cambiar la velocidad de la pista sin alterar la afinación ni el tono de la voz.",
-    "Botón Saltar: Si no quieres esperar la animación de entrada, haz clic en el botón flotante \"Saltar\".",
-    "Temporizador: Programa un temporizador de apagado si te gusta dormir escuchando tu música.",
-    "Formato Limpio: El contador de tiempo muestra formato exacto en horas, minutos y segundos.",
-    "Listas Personalizadas: Crea carpetas de reproducción temáticas desde el gestor de archivos.",
-    "Teclas Rápidas: Mantén la barra de atajos visible para memorizar los controles del reproductor.",
-  ];
-
-  const splash = document.getElementById('glasstrack-splash');
-  if (!splash) return;
-
-  let audio = null;
-  let countTimer = null;
-  let unlockTimer = null;
-  let currentCount = 0;
-  let lockedCount = 0;
-  let isClosing = false;
-  let hudHidden = false;
-
-  const countEl = document.getElementById('splash-count');
-  const tipEl = document.getElementById('splash-tip');
-  const skipBtn = document.getElementById('btn-skip-splash');
-  const logoEl = document.getElementById('splash-logo');
-  const hud = document.getElementById('splash-hud');
-
-  function hasSeenIntro() {
-    try {
-      return localStorage.getItem(INTRO_KEY) === 'true';
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function markIntroSeen() {
-    try {
-      localStorage.setItem(INTRO_KEY, 'true');
-    } catch (_) {}
-    document.documentElement.classList.add('glasstrack-intro-seen');
-  }
-
-  function randomTip() {
-    if (!tipEl || !TIPS_LIST.length) return;
-    const index = Math.floor(Math.random() * TIPS_LIST.length);
-    tipEl.textContent = TIPS_LIST[index];
-  }
-
-  function safePlaySfx() {
-    try {
-      if (typeof playSFX === 'function') playSFX('click');
-    } catch (_) {}
-  }
-
-  function startIntroAudio() {
-    try {
-      audio = new Audio('assets/sounds/intro-effect.mp3');
-      audio.preload = 'auto';
-      audio.volume = 0.72;
-      const promise = audio.play();
-      if (promise && typeof promise.catch === 'function') {
-        promise.catch(() => {});
-      }
-    } catch (_) {
-      audio = null;
-    }
-  }
-
-  function updateCount(value) {
-    currentCount = Math.max(0, Math.min(TARGET_COUNT, Math.floor(value)));
-    if (countEl) countEl.textContent = String(currentCount);
-  }
-
-  function pickRandomLockPoint() {
-    const min = 250;
-    const max = TARGET_COUNT - 170;
-    return Math.floor(min + Math.random() * (max - min + 1));
-  }
-
-  function pickLockDuration() {
-    return Math.floor(1500 + Math.random() * 2200);
-  }
-
-  function showSkipButton() {
-    if (!skipBtn) return;
-    splash.classList.add('splash-stuck');
-    skipBtn.classList.add('splash-skip-visible');
-  }
-
-  function hideSkipButton() {
-    if (!skipBtn) return;
-    skipBtn.classList.remove('splash-skip-visible');
-  }
-
-  function stopTimers() {
-    if (countTimer !== null) {
-      window.clearInterval(countTimer);
-      countTimer = null;
-    }
-    if (unlockTimer !== null) {
-      window.clearTimeout(unlockTimer);
-      unlockTimer = null;
-    }
-  }
-
-  function finishIntro() {
-    if (isClosing) return;
-    isClosing = true;
-    stopTimers();
-    updateCount(TARGET_COUNT);
-    hideSkipButton();
-    splash.classList.remove('splash-stuck');
-    splash.classList.add('splash-exiting');
-
-    window.setTimeout(() => {
-      markIntroSeen();
-      splash.classList.add('splash-hidden');
-      splash.hidden = true;
-      if (audio) {
-        try { audio.pause(); } catch (_) {}
-        audio = null;
-      }
-    }, 440);
-  }
-
-  function startCounter() {
-    lockedCount = pickRandomLockPoint();
-    const lockDuration = pickLockDuration();
-    currentCount = 0;
-    updateCount(0);
-
-    const COUNT_DURATION_MS = 15000;
-    const stepDelay = Math.max(16, Math.floor(COUNT_DURATION_MS / TARGET_COUNT));
-
-    countTimer = window.setInterval(() => {
-      if (isClosing) {
-        stopTimers();
-        return;
-      }
-
-      if (currentCount < lockedCount) {
-        const jump = Math.random() < 0.18 ? 2 : 1;
-        updateCount(Math.min(lockedCount, currentCount + jump));
-        return;
-      }
-
-      if (!splash.classList.contains('splash-stuck')) {
-        updateCount(lockedCount);
-        showSkipButton();
-        unlockTimer = window.setTimeout(() => {
-          if (isClosing) return;
-          splash.classList.remove('splash-stuck');
-          hideSkipButton();
-          unlockTimer = null;
-          countTimer = window.setInterval(() => {
-            if (currentCount >= TARGET_COUNT) {
-              finishIntro();
-              return;
-            }
-            const boost = currentCount < TARGET_COUNT - 20 ? Math.ceil(Math.random() * 4) : 1;
-            updateCount(Math.min(TARGET_COUNT, currentCount + boost));
-          }, stepDelay);
-        }, lockDuration);
-
-        window.clearInterval(countTimer);
-        countTimer = null;
-      }
-    }, stepDelay);
-  }
-
-  function toggleHud(force) {
-    hudHidden = typeof force === 'boolean' ? force : !hudHidden;
-    splash.classList.toggle('splash-hud-hidden', hudHidden);
-    if (hud) hud.setAttribute('aria-hidden', String(hudHidden));
-  }
-
-  function runShortcut(action) {
-    const play = document.getElementById('play');
-    const menu = document.getElementById('btn-main-menu');
-    const focus = document.getElementById('btn-focus-mode');
-
-    switch (action) {
-      case 'play':
-        safePlaySfx();
-        if (play) play.click();
-        break;
-      case 'hud':
-        toggleHud();
-        break;
-      case 'menu':
-        finishIntro();
-        window.setTimeout(() => menu?.click(), 40);
-        break;
-      case 'focus':
-        finishIntro();
-        window.setTimeout(() => focus?.click(), 40);
-        break;
-      case 'close':
-        finishIntro();
-        break;
-      default:
-        break;
-    }
-  }
-
-  skipBtn?.addEventListener('click', () => {
-    safePlaySfx();
-    updateCount(TARGET_COUNT);
-    finishIntro();
-  });
-
-  splash.querySelectorAll('[data-splash-action]').forEach(button => {
-    button.addEventListener('click', () => {
-      runShortcut(button.getAttribute('data-splash-action'));
-    });
-  });
-
-  logoEl?.addEventListener('error', () => {
-    logoEl.style.display = 'none';
-  });
-
-  document.addEventListener('keydown', event => {
-    if (!splash || splash.classList.contains('splash-hidden') || splash.hidden) return;
-
-    if (event.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
-
-    if (event.code === 'Space') {
-      event.preventDefault();
-      runShortcut('play');
-    } else if (event.code === 'F7') {
-      event.preventDefault();
-      runShortcut('hud');
-    } else if (event.code === 'KeyM') {
-      event.preventDefault();
-      runShortcut('menu');
-    } else if (event.code === 'KeyF') {
-      event.preventDefault();
-      runShortcut('focus');
-    } else if (event.code === 'Escape') {
-      event.preventDefault();
-      runShortcut('close');
-    }
-  });
-
-  if (hasSeenIntro()) {
-    document.documentElement.classList.add('glasstrack-intro-seen');
-    splash.classList.add('splash-hidden');
-    splash.hidden = true;
-    return;
-  }
-
-  randomTip();
-  startIntroAudio();
-  startCounter();
-})();
-
-
-/* =========================================================
    GLASSTRACK PRO — MOBILE UI V3 / STATE SYNC
    ========================================================= */
 (() => {
@@ -17327,8 +21349,28 @@ if (typeof document !== 'undefined') {
   };
 
   const collapsePlayer = () => {
-    player.classList.remove('mobile-expanded');
+    if (!player.classList.contains('mobile-expanded')) {
+      document.body.classList.remove('mobile-player-expanded', 'mobile-player-collapsing');
+      syncExpandedMobilePlayer();
+      return;
+    }
+    // Mantener la instancia visible durante la animación evita que la X cierre en seco
+    // o que el reproductor quede duplicado mientras vuelve a la barra compacta.
+    player.classList.add('mobile-collapsing');
+    document.body.classList.add('mobile-player-collapsing');
     document.body.classList.remove('mobile-player-expanded');
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      player.classList.remove('mobile-expanded', 'mobile-collapsing');
+      document.body.classList.remove('mobile-player-expanded', 'mobile-player-collapsing');
+      syncExpandedMobilePlayer();
+    };
+    player.addEventListener('animationend', event => {
+      if (event.target === player && event.animationName === 'mobilePlayerCollapseB88') finish();
+    }, { once: true });
+    window.setTimeout(finish, 300);
     syncExpandedMobilePlayer();
   };
 
@@ -18358,7 +22400,9 @@ if (typeof document !== 'undefined') {
   const yukiCurrent = yukiRoot?.querySelector('.visual-yuki-current');
   const yukiDuration = yukiRoot?.querySelector('.visual-yuki-duration');
   const yukiProgress = yukiRoot?.querySelector('.visual-yuki-progress-fill');
+  const yukiProgressTrack = yukiRoot?.querySelector('.visual-yuki-progress-track');
   const yukiPlay = yukiRoot?.querySelector('.visual-yuki-play');
+  const yukiVolumeTrack = yukiRoot?.querySelector('.visual-yuki-volume-track');
   const yukiCurrentTop = yukiRoot?.querySelector('#visual-yuki-top-time');
   const yukiVolumeFill = yukiRoot?.querySelector('.visual-yuki-volume-fill');
   const yukiVolumeValue = yukiRoot?.querySelector('.visual-yuki-volume-value');
@@ -18459,7 +22503,11 @@ if (typeof document !== 'undefined') {
     root.style.setProperty('--visual-beat-intensity', `${Math.max(0.35, Math.min(1, Number(current.beatIntensity) / 100 || .7))}`);
     root.style.setProperty('--visual-particle-speed', `${Math.max(60, Math.min(160, Number(current.particleSpeed) || 100))}`);
     applyStickerState({ src: window.glasstrackVisualSticker || '', enabled: !!current.stickerEnabled, position: current.stickerPosition || 'progress-top' });
-    if (root.classList.contains('is-open')) requestAnimationFrame(updateStickerPosition);
+    if (root.classList.contains('is-open')) {
+      requestAnimationFrame(updateStickerPosition);
+      // Recalcular la resolución al mostrar/ocultar la capa espectral de Yuki en vivo.
+      requestAnimationFrame(resizeCanvases);
+    }
   }
 
   window.applyGlasstrackVisualSettings = applyVisualSettings;
@@ -18802,9 +22850,12 @@ if (typeof document !== 'undefined') {
   }
 
   function syncBackground() {
+    // La capa de fondo utiliza la selección global de Glasstrack (vídeo o imagen).
+    // La carátula de Yuki se sincroniza por separado desde original.cover en syncTrack(),
+    // por lo que una pista de YouTube conserva su miniatura en primer plano.
     const coverSrc = original.cover?.currentSrc || original.cover?.src || '';
-    if (coverSrc) {
-      bgCover.style.backgroundImage = `url("${coverSrc.replace(/"/g, '\\"')}")`;
+    if (coverSrc && bgCover) {
+      bgCover.style.backgroundImage = `url(${JSON.stringify(coverSrc)})`;
     }
 
     const appBgVideo = original.bgVideo;
@@ -18848,6 +22899,15 @@ if (typeof document !== 'undefined') {
     }
   }
 
+  const PLAY_ICON_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></svg>';
+  const PAUSE_ICON_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z" fill="currentColor"/></svg>';
+  function setTransportButton(button, isPlaying) {
+    if (!button) return;
+    button.innerHTML = isPlaying ? PAUSE_ICON_SVG : PLAY_ICON_SVG;
+    button.title = isPlaying ? 'Pausar' : 'Reproducir';
+    button.setAttribute('aria-label', isPlaying ? 'Pausar' : 'Reproducir');
+  }
+
   function syncTrack() {
     const songTitle = original.title?.textContent?.trim() || 'Sin canción cargada';
     const songArtist = original.artist?.textContent?.trim() || '—';
@@ -18876,8 +22936,8 @@ if (typeof document !== 'undefined') {
       if (yukiProgress) yukiProgress.style.width = `${pct}%`;
       root.style.setProperty('--visual-progress', `${pct}%`);
       root.classList.toggle('is-playing', !audio.paused);
-      playBtn.textContent = audio.paused ? '▶' : 'Ⅱ';
-      if (yukiPlay) yukiPlay.textContent = audio.paused ? '▶' : 'Ⅱ';
+      setTransportButton(playBtn, !audio.paused);
+      setTransportButton(yukiPlay, !audio.paused);
       if (yukiCurrentTop) yukiCurrentTop.textContent = formatTime(current);
       statusTime.textContent = formatTime(current);
       if (volumeInput && Number.isFinite(audio.volume)) {
@@ -18887,7 +22947,9 @@ if (typeof document !== 'undefined') {
         volumeValue.textContent = `${volumePercent}%`;
         if (yukiVolumeFill) yukiVolumeFill.style.width = `${volumePercent}%`;
         if (yukiVolumeValue) yukiVolumeValue.textContent = `${volumePercent}%`;
+        if (yukiVolumeTrack) yukiVolumeTrack.setAttribute('aria-valuenow', String(volumePercent));
       }
+      if (yukiProgressTrack) yukiProgressTrack.setAttribute('aria-valuenow', String(Math.round(pct)));
     }
   }
 
@@ -18938,6 +23000,40 @@ if (typeof document !== 'undefined') {
       ctx.fillStyle = 'rgba(255,255,255,.20)';
       ctx.fillRect(x, 0, barWidth, Math.min(2, height));
     }
+  }
+
+  function drawYukiSpectrum(ctx, w, h, data, now) {
+    ctx.clearRect(0, 0, w, h);
+    const settings = getVisualSettings();
+    if (!settings.yukiSpectrum) return;
+    const count = Math.max(30, Math.min(54, Math.floor(w / 13)));
+    const gap = Math.max(2, w / 440);
+    const barWidth = Math.max(2, (w - gap * (count - 1)) / count);
+    const primaryRgb = root.style.getPropertyValue('--visual-primary-rgb').trim() || '154, 163, 173';
+    const secondaryRgb = root.style.getPropertyValue('--visual-secondary-rgb').trim() || '110, 128, 160';
+    for (let i = 0; i < count; i++) {
+      const idx = data?.length ? Math.min(data.length - 1, Math.floor((i / count) * data.length * .72)) : 0;
+      const spectral = data?.length ? data[idx] / 255 : 0.04;
+      const edgeTaper = .35 + Math.sin(Math.PI * (i + .5) / count) * .65;
+      const pulse = Math.min(.24, beatPulse * .18 + beatLevel * .08);
+      const barH = Math.min(h * .92, Math.max(2, (spectral * .76 + pulse + .04) * h * edgeTaper));
+      const x = i * (barWidth + gap);
+      const rgb = i % 3 === 0 ? secondaryRgb : primaryRgb;
+      ctx.fillStyle = `rgba(${rgb}, .78)`;
+      ctx.shadowColor = `rgba(${rgb}, .30)`;
+      ctx.shadowBlur = 5;
+      // Barras invertidas: crecen desde el borde inferior hacia arriba, debajo del progreso.
+      ctx.fillRect(x, h - barH, barWidth, barH);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(255,255,255,.24)';
+      ctx.fillRect(x, h - barH, barWidth, Math.min(1.5, barH));
+    }
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(255,255,255,.12)';
+    ctx.lineWidth = 1;
+    ctx.moveTo(0, h - 1);
+    ctx.lineTo(w, h - 1);
+    ctx.stroke();
   }
 
   function drawBottomWaves(ctx, w, h, data, now) {
@@ -19016,8 +23112,8 @@ if (typeof document !== 'undefined') {
     const pulse = beatPulse;
     const points = Math.max(90, Math.min(220, Math.floor(w / 5)));
     const intensity = Math.max(.35, Math.min(1, Number(settings.waveHeight) / 170));
-    const frontBase = h * .63;
-    const rearBase = h * .78;
+    const frontBase = h * .44;
+    const rearBase = h * .62;
 
     function buildWave(base, phaseOffset, ampBoost) {
       const pts = [];
@@ -19123,25 +23219,28 @@ if (typeof document !== 'undefined') {
     }
 
     const audio = activeAudioNode();
+    const settings = getVisualSettings();
     const data = readAnalyser();
     updateBeat(data, audio);
 
-    if (wave) {
-      const ctx = wave.getContext('2d');
-      if (ctx) drawTopWave(ctx, wave.width, wave.height, data, now);
-    }
-
-    if (bottomWaves) {
-      const ctx = bottomWaves.getContext('2d');
-      if (ctx) drawBottomWaves(ctx, bottomWaves.width, bottomWaves.height, data, now);
-    }
-    if (yukiSpectrum && getVisualSettings().yukiMode) {
-      const ctx = yukiSpectrum.getContext('2d');
-      if (ctx) drawTopWave(ctx, yukiSpectrum.width, yukiSpectrum.height, data, now);
-    }
-    if (yukiBottomWaves && getVisualSettings().yukiMode) {
-      const ctx = yukiBottomWaves.getContext('2d');
-      if (ctx) drawYukiBottomWaves(ctx, yukiBottomWaves.width, yukiBottomWaves.height, data, now);
+    if (!settings.yukiMode) {
+      if (wave) {
+        const ctx = wave.getContext('2d');
+        if (ctx) drawTopWave(ctx, wave.width, wave.height, data, now);
+      }
+      if (bottomWaves) {
+        const ctx = bottomWaves.getContext('2d');
+        if (ctx) drawBottomWaves(ctx, bottomWaves.width, bottomWaves.height, data, now);
+      }
+    } else {
+      if (settings.yukiSpectrum && yukiSpectrum) {
+        const ctx = yukiSpectrum.getContext('2d');
+        if (ctx) drawYukiSpectrum(ctx, yukiSpectrum.width, yukiSpectrum.height, data, now);
+      }
+      if (yukiBottomWaves) {
+        const ctx = yukiBottomWaves.getContext('2d');
+        if (ctx) drawYukiBottomWaves(ctx, yukiBottomWaves.width, yukiBottomWaves.height, data, now);
+      }
     }
 
     wavePhase += 0.002;
@@ -19248,15 +23347,78 @@ if (typeof document !== 'undefined') {
   yukiRoot?.querySelector('.visual-yuki-prev')?.addEventListener('click', () => original.prev?.click());
   yukiRoot?.querySelector('.visual-yuki-next')?.addEventListener('click', () => original.next?.click());
   yukiRoot?.querySelector('.visual-yuki-play')?.addEventListener('click', () => original.play?.click());
-  yukiRoot?.querySelector('.visual-yuki-progress-track')?.addEventListener('pointerdown', event => {
+  function seekYukiFromPointer(event) {
     const audio = activeAudioNode();
-    if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
-    const track = event.currentTarget;
-    const rect = track.getBoundingClientRect();
+    if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0 || !yukiProgressTrack) return;
+    const rect = yukiProgressTrack.getBoundingClientRect();
     if (!rect.width) return;
     const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
     try { audio.currentTime = ratio * audio.duration; } catch (_) {}
     syncTrack();
+  }
+  let yukiSeekDragging = false;
+  yukiProgressTrack?.addEventListener('pointerdown', event => {
+    if (event.button !== undefined && event.button !== 0) return;
+    yukiSeekDragging = true;
+    try { yukiProgressTrack.setPointerCapture(event.pointerId); } catch (_) {}
+    seekYukiFromPointer(event);
+    event.preventDefault();
+  });
+  yukiProgressTrack?.addEventListener('pointermove', event => {
+    if (yukiSeekDragging) seekYukiFromPointer(event);
+  });
+  const stopYukiSeekDrag = () => { yukiSeekDragging = false; };
+  yukiProgressTrack?.addEventListener('pointerup', stopYukiSeekDrag);
+  yukiProgressTrack?.addEventListener('pointercancel', stopYukiSeekDrag);
+  yukiProgressTrack?.addEventListener('lostpointercapture', stopYukiSeekDrag);
+  yukiProgressTrack?.addEventListener('keydown', event => {
+    const audio = activeAudioNode();
+    if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+    const jump = Math.max(1, Math.min(10, audio.duration * .02));
+    if (event.key === 'ArrowLeft') audio.currentTime = Math.max(0, audio.currentTime - jump);
+    else if (event.key === 'ArrowRight') audio.currentTime = Math.min(audio.duration, audio.currentTime + jump);
+    else if (event.key === 'Home') audio.currentTime = 0;
+    else if (event.key === 'End') audio.currentTime = audio.duration;
+    else return;
+    event.preventDefault(); syncTrack();
+  });
+
+  function setYukiVolumeFromPointer(event) {
+    if (!original.volume || !yukiVolumeTrack) return;
+    const rect = yukiVolumeTrack.getBoundingClientRect();
+    if (!rect.width) return;
+    const value = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    original.volume.value = String(value);
+    original.volume.dispatchEvent(new Event('input', { bubbles: true }));
+    original.volume.dispatchEvent(new Event('change', { bubbles: true }));
+    syncTrack();
+  }
+  let yukiVolumeDragging = false;
+  yukiVolumeTrack?.addEventListener('pointerdown', event => {
+    if (event.button !== undefined && event.button !== 0) return;
+    yukiVolumeDragging = true;
+    try { yukiVolumeTrack.setPointerCapture(event.pointerId); } catch (_) {}
+    setYukiVolumeFromPointer(event);
+    event.preventDefault();
+  });
+  yukiVolumeTrack?.addEventListener('pointermove', event => { if (yukiVolumeDragging) setYukiVolumeFromPointer(event); });
+  const stopYukiVolumeDrag = () => { yukiVolumeDragging = false; };
+  yukiVolumeTrack?.addEventListener('pointerup', stopYukiVolumeDrag);
+  yukiVolumeTrack?.addEventListener('pointercancel', stopYukiVolumeDrag);
+  yukiVolumeTrack?.addEventListener('lostpointercapture', stopYukiVolumeDrag);
+  yukiVolumeTrack?.addEventListener('keydown', event => {
+    if (!original.volume) return;
+    const current = Number(original.volume.value) || 0;
+    let next = current;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') next = current - .05;
+    else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') next = current + .05;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = 1;
+    else return;
+    original.volume.value = String(Math.max(0, Math.min(1, next)));
+    original.volume.dispatchEvent(new Event('input', { bubbles: true }));
+    original.volume.dispatchEvent(new Event('change', { bubbles: true }));
+    event.preventDefault(); syncTrack();
   });
 
   volumeInput?.addEventListener('input', () => {
@@ -19312,6 +23474,15 @@ if (typeof document !== 'undefined') {
   if (original.title) observer.observe(original.title, { childList: true, characterData: true, subtree: true });
   if (original.artist) observer.observe(original.artist, { childList: true, characterData: true, subtree: true });
   if (original.cover) observer.observe(original.cover, { attributes: true, attributeFilter: ['src'] });
+
+  // Observar el cambio de fondo elegido en Tema y Diseño sin convertir la fuente de YouTube
+  // en fondo: solo se comparten los fondos generales de Glasstrack; la carátula de pista
+  // siempre permanece en la capa artística frontal del Modo Visual/Yuki.
+  const backgroundObserver = new MutationObserver(() => {
+    if (root.classList.contains('is-open')) syncBackground();
+  });
+  if (original.bgImage) backgroundObserver.observe(original.bgImage, { attributes: true, attributeFilter: ['style', 'class'] });
+  if (original.bgVideo) backgroundObserver.observe(original.bgVideo, { attributes: true, attributeFilter: ['src', 'class', 'style'] });
 
   lyricsObserver = original.lyrics ? new MutationObserver(syncLyric) : null;
   lyricsObserver?.observe(original.lyrics, {
@@ -19647,8 +23818,9 @@ if (typeof document !== 'undefined') {
       const node = el(id);
       if (!node || node.dataset.visualSettingsBound === '1') return;
       node.dataset.visualSettingsBound = '1';
-      node.addEventListener(node.type === 'checkbox' ? 'change' : 'input', () => {
-        settings[key] = node.type === 'checkbox' ? node.checked : Number(node.value);
+      const eventName = (node.type === 'checkbox' || node.tagName === 'SELECT') ? 'change' : 'input';
+      node.addEventListener(eventName, () => {
+        settings[key] = key === 'stickerPosition' ? String(node.value) : (node.type === 'checkbox' ? node.checked : Number(node.value));
         if (key === 'particleDensity') settings[key] = Math.round(clamp(settings[key], 2, 10));
         if (key === 'particleSpeed') settings[key] = clamp(settings[key], 60, 160);
         if (key === 'waveHeight') settings[key] = Math.round(clamp(settings[key], 70, 170));
@@ -19973,6 +24145,12 @@ if (typeof document !== 'undefined') {
   const lyrics = document.getElementById('lyrics-panel');
   const closeMobilePlayer = document.getElementById('btn-close-mobile-player');
   const autoFitToggle = document.getElementById('toggle-mobile-auto-fit');
+  const autoFitStatus = document.getElementById('b89-mobile-auto-fit-status');
+  const setAutoFitStatus = (message, state = 'normal') => {
+    if (!autoFitStatus) return;
+    autoFitStatus.textContent = message;
+    autoFitStatus.dataset.state = state;
+  };
   const mobileModeActive = () => [
     'mobile-layout', 'mobile-mode', 'mobile-layout-active', 'mobile-mode-active'
   ].some(name => body.classList.contains(name));
@@ -20085,6 +24263,11 @@ if (typeof document !== 'undefined') {
   function relevantOverflowingElements() {
     return [
       document.querySelector('.top-global-bar'),
+      document.querySelector('.mobile-nowplaying-bar'),
+      document.querySelector('.mobile-tab-bar'),
+      document.querySelector('#library-panel .library-tabs'),
+      document.querySelector('#library-panel .library-tools-row'),
+      document.querySelector('#library-panel .library-header-actions'),
       document.querySelector('.player-card.mobile-expanded .top-bar'),
       document.querySelector('.player-card.mobile-expanded .controls'),
       document.getElementById('mobile-player-actions'),
@@ -20128,6 +24311,9 @@ if (typeof document !== 'undefined') {
       if (root.classList.contains('mobile-auto-fit-tight')) root.classList.remove('mobile-auto-fit-tight');
       tightActive = false;
       lastOverflowWidth = 0;
+      setAutoFitStatus(!autoFitToggle?.checked
+        ? 'Desactivada. No se aplican reducciones automáticas.'
+        : 'Activa Interfaz Celular para comprobar el encaje de sus controles.', 'normal');
       return;
     }
     const width = Math.max(1, root.clientWidth || window.innerWidth);
@@ -20138,8 +24324,12 @@ if (typeof document !== 'undefined') {
         lastOverflowWidth = width;
       }
       root.classList.add('mobile-auto-fit-tight');
+      setAutoFitStatus('Se detectó desbordamiento en los controles comprobados; se aplicó el ajuste compacto reversible.', 'warning');
       return;
     }
+    setAutoFitStatus(tightActive
+      ? 'Los controles ya caben; se conserva temporalmente el modo compacto para evitar cambios repetidos al redimensionar.'
+      : 'Comprobación completada: no se detectan controles desbordados en los elementos revisados.', 'success');
     // Evita oscilaciones: solo se retira el modo compacto tras un aumento claro
     // del ancho disponible, no en cada ResizeObserver tras aplicar el ajuste.
     if (tightActive && width >= lastOverflowWidth + 72) {
@@ -20222,4 +24412,2151 @@ if (typeof document !== 'undefined') {
     if (event.target instanceof Element && event.target.closest('input[type="range"], button, select, textarea')) return;
     event.preventDefault();
   }, { capture: true, passive: false });
+})();
+
+
+// ============================================================================
+// B77 · BÓVEDA SECUNDARIA, EXPORTACIÓN LRC, EDITOR DE TRADUCCIÓN Y PRESENTACIÓN
+// ============================================================================
+function getLyricTranslationArray(song, languageKey = lyricsTranslationDisplayLanguage) {
+  if (!song) return [];
+  const languageMap = song.lyricTranslationsByLanguage && typeof song.lyricTranslationsByLanguage === 'object'
+    ? song.lyricTranslationsByLanguage : {};
+  if (Array.isArray(languageMap[languageKey])) return languageMap[languageKey];
+  // Compatibility with B76 and older profiles, whose single translation array is Spanish.
+  if (languageKey === 'es' && Array.isArray(song.lyricTranslations)) return song.lyricTranslations;
+  return [];
+}
+function getLyricTranslationLine(song, lineIndex) {
+  if (!song || lineIndex < 0) return '';
+  const value = getLyricTranslationArray(song)[lineIndex];
+  return value == null ? '' : String(value);
+}
+function b77LanguageShortLabel(languageKey) {
+  const known = { es: 'ES', en: 'EN', pt: 'PT', fr: 'FR', de: 'DE', it: 'IT', ja: 'JA', ko: 'KO', zh: 'ZH', ru: 'RU' };
+  if (known[languageKey]) return known[languageKey];
+  const custom = String(languageKey || '').replace(/^other:/, '').replace(/[^a-z0-9]/gi, '').toUpperCase();
+  return (custom.slice(0, 2) || 'XX');
+}
+
+function getSongLyricLines(song) {
+  if (!song) return [];
+  const placeholder = value => /^\s*(?:no hay letra cargada(?: todavía)?|no hay letra disponible|sin letra disponible|selecciona una canción para comenzar)\.?\s*$/i.test(String(value || ''));
+  if (Array.isArray(song.lrcLines) && song.lrcLines.length) {
+    const lines = song.lrcLines.map(line => String(line?.text ?? ''));
+    if (lines.some(line => line.trim() && !placeholder(line))) return lines;
+  }
+  const lyrics = String(song.lyrics ?? '').replace(/^\uFEFF/, '');
+  if (!lyrics.trim() || placeholder(lyrics)) return [];
+  if (/^\s*\[\d{1,2}:\d{2}[.:]\d{2,3}\]/m.test(lyrics)) {
+    const parsed = parseLrcText(lyrics);
+    if (parsed.some(line => String(line.text || '').trim())) return parsed.map(line => String(line.text ?? ''));
+  }
+  return parseTxtText(lyrics).map(line => String(line.text ?? ''));
+}
+
+function b89SongHasCalibratedTranslation(song = songList[currentIndex]) {
+  try {
+    return getLyricTranslationArray(song).some(value => {
+      const text = String(value == null ? '' : value).trim();
+      return !!text && !/^no hay traducción(?: calibrada)?(?: todavía)?\.?$/i.test(text);
+    });
+  } catch (_) { return false; }
+}
+function b89OpenTranslationCalibration() {
+  const settingsButton = document.getElementById('btn-main-menu');
+  if (settingsButton) settingsButton.click();
+  const calibrationCard = document.querySelector('.setting-card-item[data-target="sub-karaoke"]');
+  if (calibrationCard) calibrationCard.click();
+  else if (typeof showToast === 'function') showToast('Abre Ajustes → Karaoke y Calibración de Letras para crear la traducción.', 'info', 4200);
+}
+function syncLyricsTranslationButtons() {
+  b90ResetTranslationPresentationForTrack(songList[currentIndex]);
+  const details = [
+    { title: 'Traducción: visualización normal. Siguiente: original + traducción', label: 'Cambiar visualización de traducción' },
+    { title: 'Traducción: original arriba y traducción debajo. Siguiente: solo original', label: 'Original y traducción; siguiente, solo original' },
+    { title: 'Traducción: solo letra original. Siguiente: solo traducción', label: 'Solo letra original; siguiente, solo traducción' },
+    { title: 'Traducción: solo texto traducido. Siguiente: volver a normal', label: 'Solo traducción; siguiente, visualización normal' }
+  ];
+  const available = b89SongHasCalibratedTranslation(songList[currentIndex]);
+  [document.getElementById('btn-cinema-translation'), document.getElementById('btn-karaoke-translation')].forEach(button => {
+    if (!button) return;
+    button.disabled = !available;
+    button.classList.toggle('b89-translation-unavailable', !available);
+    button.title = available
+      ? (details[lyricsTranslationDisplayMode]?.title || details[0].title)
+      : 'Esta canción no tiene traducción calibrada. Usa «Calibrar traducción» para añadirla.';
+    button.setAttribute('aria-label', available
+      ? (details[lyricsTranslationDisplayMode]?.label || details[0].label)
+      : 'Traducción no disponible para esta canción; abre Calibrar traducción');
+    button.setAttribute('aria-disabled', String(!available));
+    button.setAttribute('aria-pressed', String(available && lyricsTranslationDisplayMode !== 0));
+    button.dataset.translationMode = String(lyricsTranslationDisplayMode);
+    button.classList.toggle('is-translation-active', available && lyricsTranslationDisplayMode !== 0);
+    const langBadge = button.querySelector('small');
+    if (langBadge) langBadge.textContent = b77LanguageShortLabel(lyricsTranslationDisplayLanguage);
+
+    const parent = button.parentElement;
+    if (!parent) return;
+    let route = [...parent.querySelectorAll('.b89-translation-route')].find(node => node.dataset.owner === button.id);
+    if (!available && !route) {
+      route = document.createElement('button');
+      route.type = 'button';
+      route.className = 'b89-translation-route';
+      route.dataset.owner = button.id;
+      route.textContent = 'Calibrar';
+      route.title = 'Ir a Ajustes → Karaoke y Calibración de Letras';
+      route.addEventListener('click', b89OpenTranslationCalibration);
+      button.insertAdjacentElement('afterend', route);
+    } else if (available && route) route.remove();
+  });
+}
+
+function cycleLyricsTranslationDisplayMode() {
+  if (!b89SongHasCalibratedTranslation(songList[currentIndex])) {
+    if (typeof showToast === 'function') showToast('Esta canción todavía no tiene traducción calibrada. Usa «Calibrar» para añadirla; las letras originales se mantienen.', 'info', 4200);
+    return;
+  }
+  const previousMode = Math.max(0, Math.min(3, Number(lyricsTranslationDisplayMode) || 0));
+  const nextMode = (previousMode + 1) % 4;
+  // Nuevo ciclo desde normal: empezar ambas líneas sin adornos residuales.
+  if (previousMode === 0 && nextMode !== 0) {
+    const decoratedPreference = isDecoratedLyricsEnabled();
+    cinemaTranslationOriginalDecorated = decoratedPreference;
+    cinemaTranslationTextDecorated = decoratedPreference;
+  }
+  // Al volver a normal, los ajustes de traducción acompañan la preferencia general de letras decoradas.
+  if (nextMode === 0) {
+    const decoratedPreference = isDecoratedLyricsEnabled();
+    cinemaTranslationOriginalDecorated = decoratedPreference;
+    cinemaTranslationTextDecorated = decoratedPreference;
+  }
+  lyricsTranslationDisplayMode = nextMode;
+  try { localStorage.setItem(GLASSTRACK_LYRICS_TRANSLATION_MODE_KEY, String(lyricsTranslationDisplayMode)); } catch (_) {}
+  syncLyricsTranslationButtons();
+  if (typeof syncCinemaDecoratedButton === 'function') syncCinemaDecoratedButton();
+  const song = songList[currentIndex];
+  if (song) displayLyrics(song.lyrics || getSongLyricLines(song).join('\n'));
+  const names = ['visualización normal', 'original arriba + traducción debajo', 'solo letra original', 'solo traducción'];
+  showToast(`Modo Cine: ${names[lyricsTranslationDisplayMode]}.`, 'info', 2200);
+}
+
+const b77CinemaTranslationButton = document.getElementById('btn-cinema-translation');
+const b77KaraokeTranslationButton = document.getElementById('btn-karaoke-translation');
+if (b77CinemaTranslationButton) b77CinemaTranslationButton.addEventListener('click', () => { playSFX('click'); cycleLyricsTranslationDisplayMode(); });
+if (b77KaraokeTranslationButton) b77KaraokeTranslationButton.addEventListener('click', () => { playSFX('click'); cycleLyricsTranslationDisplayMode(); });
+syncLyricsTranslationButtons();
+
+// ---- B79: correcciones de Calibrar traducción y presentación de Modo Cine ----
+const b77TranslateLyricsButton = document.getElementById('btn-translate-lyrics'); // Compatibilidad con perfiles antiguos; el acceso ya no está en la ventana inicial.
+const b77TranslationModal = document.getElementById('studio-translation-panel');
+const b77TranslationManualModal = document.getElementById('modal-translation-manual');
+const b77TranslationRows = document.getElementById('b77-translation-lines');
+const b77TranslationTitle = document.getElementById('b77-translation-track');
+const b77TranslationStatus = document.getElementById('b77-translation-status');
+const b77TranslationFileInput = document.getElementById('input-translation-file');
+const b77TranslationDropzone = document.getElementById('b77-translation-dropzone');
+const b77TranslationManualText = document.getElementById('b77-translation-manual-text');
+const b77TranslationManualStatus = document.getElementById('b77-translation-manual-status');
+const b77TranslationLanguageSelect = document.getElementById('b77-translation-language');
+const b77TranslationLanguageName = document.getElementById('b77-translation-language-name');
+let b77TranslationDraft = [];
+let b77TranslationDraftsByLanguage = {};
+let b77TranslationEditingLanguageKey = lyricsTranslationDisplayLanguage || 'es';
+let b77TranslationDraftSongKey = null;
+let b78TranslationAutosaveTimer = null;
+let b78GWorkspaceSaveTimer = null;
+let b78GWorkspaceSongKey = null;
+let b78GParsed = null;
+let b78GPreviewTimer = null;
+const b78KnownTranslationLanguages = ['es','en','pt','fr','de','it','ja','ko','zh','ru'];
+
+function b78SongStableKey(song = songList[currentIndex]) {
+  if (!song) return '';
+  try { return songProfileKey(song); } catch (_) {
+    return String(song.identityKey || song.originalFileName || song.title || currentIndex);
+  }
+}
+function b77GetTranslationLanguageKey() {
+  const selected = b77TranslationLanguageSelect?.value || 'es';
+  if (selected !== 'other') return selected;
+  const label = String(b77TranslationLanguageName?.value || '').trim();
+  const slug = normalizeSongIdentityPart(label).replace(/\s+/g, '-');
+  return `other:${slug || 'idioma-personalizado'}`;
+}
+function b77SetCurrentTranslationLanguage() {
+  b77TranslationEditingLanguageKey = b77GetTranslationLanguageKey();
+  lyricsTranslationDisplayLanguage = b77TranslationEditingLanguageKey;
+  try {
+    localStorage.setItem(GLASSTRACK_LYRICS_TRANSLATION_LANGUAGE_KEY, lyricsTranslationDisplayLanguage);
+    localStorage.setItem(GLASSTRACK_LYRICS_TRANSLATION_EDITOR_LANGUAGE_KEY, lyricsTranslationDisplayLanguage || 'es');
+  } catch (_) {}
+  syncLyricsTranslationButtons();
+}
+function b78PersistTranslationDraftNow(song, languageKey, values, manualText = null) {
+  if (!song || !languageKey) return false;
+  const cleanValues = Array.isArray(values) ? values.map(value => String(value ?? '')) : [];
+  song.lyricTranslationDraftsByLanguage = song.lyricTranslationDraftsByLanguage && typeof song.lyricTranslationDraftsByLanguage === 'object'
+    ? song.lyricTranslationDraftsByLanguage : {};
+  song.lyricTranslationDraftsByLanguage[languageKey] = cleanValues;
+  if (manualText !== null) {
+    song.lyricTranslationManualDraftsByLanguage = song.lyricTranslationManualDraftsByLanguage && typeof song.lyricTranslationManualDraftsByLanguage === 'object'
+      ? song.lyricTranslationManualDraftsByLanguage : {};
+    song.lyricTranslationManualDraftsByLanguage[languageKey] = String(manualText);
+  }
+  // updateSongInDB escribe primero la bóveda secundaria de forma síncrona; incluso si IndexedDB falla,
+  // la edición pendiente queda protegida en la ficha cuando localStorage dispone de espacio.
+  updateSongInDB(song);
+  return true;
+}
+function b78QueueTranslationDraftSave(song, languageKey, values, manualText = null) {
+  if (!song || !languageKey) return;
+  const savedValues = Array.isArray(values) ? values.map(value => String(value ?? '')) : [];
+  const savedManual = manualText === null ? null : String(manualText);
+  if (b78TranslationAutosaveTimer) clearTimeout(b78TranslationAutosaveTimer);
+  b78TranslationAutosaveTimer = setTimeout(() => {
+    b78TranslationAutosaveTimer = null;
+    b78PersistTranslationDraftNow(song, languageKey, savedValues, savedManual);
+  }, 550);
+}
+function b78FlushTranslationDraft() {
+  if (b78TranslationAutosaveTimer) { clearTimeout(b78TranslationAutosaveTimer); b78TranslationAutosaveTimer = null; }
+  const song = songList[currentIndex];
+  if (!song || !b77TranslationEditingLanguageKey) return;
+  const fields = Array.from(b77TranslationRows?.querySelectorAll('.b77-translation-input') || []);
+  const values = fields.length ? fields.map(field => field.value) : b77TranslationDraft;
+  b77TranslationDraft = [...values];
+  b77TranslationDraftsByLanguage[b77TranslationEditingLanguageKey] = [...values];
+  b78PersistTranslationDraftNow(song, b77TranslationEditingLanguageKey, values);
+}
+function b77CaptureTranslationInputs() {
+  if (!b77TranslationRows) return;
+  const fields = Array.from(b77TranslationRows.querySelectorAll('.b77-translation-input'));
+  if (fields.length) b77TranslationDraft = fields.map(field => field.value);
+  b77TranslationDraftsByLanguage[b77TranslationEditingLanguageKey] = [...b77TranslationDraft];
+}
+function b77GetDraftForLanguage(song, languageKey) {
+  const map = song?.lyricTranslationDraftsByLanguage;
+  if (map && Array.isArray(map[languageKey])) return [...map[languageKey]];
+  return [...getLyricTranslationArray(song, languageKey)];
+}
+function b77LanguageSelectionChanged() {
+  b77CaptureTranslationInputs();
+  const song = songList[currentIndex];
+  // Vacía el temporizador y conserva de inmediato el borrador del idioma anterior antes de cambiar.
+  if (song && b78TranslationAutosaveTimer) {
+    clearTimeout(b78TranslationAutosaveTimer);
+    b78TranslationAutosaveTimer = null;
+    b78PersistTranslationDraftNow(song, b77TranslationEditingLanguageKey, b77TranslationDraft);
+  }
+  b77SetCurrentTranslationLanguage();
+  const lang = b77TranslationEditingLanguageKey;
+  const nextDraft = b77TranslationDraftsByLanguage[lang] || b77GetDraftForLanguage(song, lang);
+  b77RenderTranslationRows(nextDraft);
+  b77SetTranslationStatus(`Editando traducción en ${b77TranslationLanguageName?.value || b77TranslationLanguageSelect?.selectedOptions?.[0]?.text || lang}. El borrador se guarda automáticamente.`);
+  if (song) displayLyrics(song.lyrics || getSongLyricLines(song).join('\n'));
+}
+function b77SetTranslationStatus(message, isError = false) {
+  if (!b77TranslationStatus) return;
+  b77TranslationStatus.textContent = String(message || '');
+  b77TranslationStatus.classList.toggle('is-error', !!isError);
+}
+function b77RenderTranslationRows(values = null) {
+  if (!b77TranslationRows) return;
+  const song = songList[currentIndex];
+  const sourceLines = getSongLyricLines(song);
+  let current;
+  if (Array.isArray(values)) current = values;
+  else current = b77GetDraftForLanguage(song, b77TranslationEditingLanguageKey);
+  b77TranslationDraft = sourceLines.map((_, index) => String(current[index] ?? ''));
+  b77TranslationDraftsByLanguage[b77TranslationEditingLanguageKey] = [...b77TranslationDraft];
+  b77TranslationRows.replaceChildren();
+  if (!sourceLines.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-msg';
+    empty.textContent = 'Todavía no hay una letra original. Usa Modo G para reconstruir el texto bilingüe o ve a Letras Normales para importar una letra.';
+    b77TranslationRows.appendChild(empty);
+    return;
+  }
+  sourceLines.forEach((original, index) => {
+    const row = document.createElement('div');
+    row.className = 'b77-translation-row';
+    const originalLabel = document.createElement('div');
+    originalLabel.className = 'b77-translation-original';
+    originalLabel.textContent = original || '(línea original vacía)';
+    const textarea = document.createElement('textarea');
+    textarea.className = 'b77-translation-input';
+    textarea.rows = 2;
+    textarea.dataset.translationIndex = String(index);
+    textarea.value = b77TranslationDraft[index];
+    textarea.placeholder = `Traducción del verso ${index + 1}…`;
+    textarea.setAttribute('aria-label', `Traducción del verso ${index + 1}`);
+    textarea.addEventListener('input', () => {
+      b77TranslationDraft[index] = textarea.value;
+      b77TranslationDraftsByLanguage[b77TranslationEditingLanguageKey] = [...b77TranslationDraft];
+      b78QueueTranslationDraftSave(song, b77TranslationEditingLanguageKey, b77TranslationDraft);
+      b77SetTranslationStatus('Guardando automáticamente el borrador de traducción…');
+    });
+    row.append(originalLabel, textarea);
+    b77TranslationRows.appendChild(row);
+  });
+}
+function b78LanguageKey(select, customInput) {
+  const selected = select?.value || '';
+  if (selected !== 'other') return selected;
+  const label = String(customInput?.value || '').trim();
+  if (!label) return '';
+  return `other:${normalizeSongIdentityPart(label).replace(/\s+/g, '-') || 'idioma-personalizado'}`;
+}
+function b78SetTranslationEditorLanguage(languageKey, humanLabel = '') {
+  if (!b77TranslationLanguageSelect) return;
+  if (b78KnownTranslationLanguages.includes(languageKey)) {
+    b77TranslationLanguageSelect.value = languageKey;
+    if (b77TranslationLanguageName) { b77TranslationLanguageName.value = ''; b77TranslationLanguageName.classList.add('hidden'); }
+  } else {
+    b77TranslationLanguageSelect.value = 'other';
+    if (b77TranslationLanguageName) {
+      b77TranslationLanguageName.value = humanLabel || String(languageKey || '').replace(/^other:/, '').replace(/-/g, ' ');
+      b77TranslationLanguageName.classList.remove('hidden');
+    }
+  }
+  b77SetCurrentTranslationLanguage();
+}
+function b78SetGSelect(select, nameInput, languageKey, humanLabel = '') {
+  if (!select) return;
+  if (b78KnownTranslationLanguages.includes(languageKey)) {
+    select.value = languageKey;
+    if (nameInput) { nameInput.value = ''; nameInput.classList.add('hidden'); }
+  } else {
+    select.value = 'other';
+    if (nameInput) {
+      nameInput.value = humanLabel || String(languageKey || '').replace(/^other:/, '').replace(/-/g, ' ');
+      nameInput.classList.remove('hidden');
+    }
+  }
+}
+function b78PrepareTranslationEditorForStudio() {
+  const song = songList[currentIndex];
+  if (!song) {
+    if (b77TranslationTitle) b77TranslationTitle.textContent = 'Selecciona una canción para comenzar.';
+    b77RenderTranslationRows([]);
+    return;
+  }
+  if (b77TranslationTitle) b77TranslationTitle.textContent = `${song.title || 'Canción sin título'} · ${song.artist || 'Artista desconocido'}`;
+  b77RenderTranslationRows();
+  const hasDraft = Array.isArray(song.lyricTranslationDraftsByLanguage?.[b77TranslationEditingLanguageKey]);
+  b77SetTranslationStatus(hasDraft ? 'Borrador recuperado. Continúa editando o pulsa «Guardar traducción» para confirmarlo.' : 'Los tiempos del original no se modifican. Los borradores de traducción se guardan automáticamente.');
+}
+function b78RestoreGWorkspace(song) {
+  const key = b78SongStableKey(song);
+  if (key === b78GWorkspaceSongKey) return;
+  b78GWorkspaceSongKey = key;
+  const workspace = song?.lyricTranslationGWorkspace;
+  const raw = document.getElementById('b78-g-raw-text');
+  if (raw) raw.value = String(workspace?.rawText || '');
+  if (workspace) {
+    b78SetGSelect(document.getElementById('b78-g-original-language'), document.getElementById('b78-g-original-language-name'), workspace.originalLanguageKey || 'en', workspace.originalLanguageName || '');
+    b78SetGSelect(document.getElementById('b78-g-target-language'), document.getElementById('b78-g-target-language-name'), workspace.targetLanguageKey || 'es', workspace.targetLanguageName || '');
+    const pattern = workspace.pattern === 'translation-odd' ? 'translation-odd' : 'original-odd';
+    const radio = document.querySelector(`input[name="b78-g-pattern"][value="${pattern}"]`);
+    if (radio) radio.checked = true;
+  } else {
+    b78SetGSelect(document.getElementById('b78-g-original-language'), document.getElementById('b78-g-original-language-name'), song?.lyricsOriginalLanguageKey || 'en');
+    b78SetGSelect(document.getElementById('b78-g-target-language'), document.getElementById('b78-g-target-language-name'), b77TranslationEditingLanguageKey || 'es');
+    const defaultRadio = document.querySelector('input[name="b78-g-pattern"][value="original-odd"]');
+    if (defaultRadio) defaultRadio.checked = true;
+  }
+  b78GParsed = null;
+  const preview = document.getElementById('b78-g-preview');
+  if (preview) { preview.replaceChildren(); preview.classList.add('hidden'); }
+  const apply = document.getElementById('btn-b78-g-apply');
+  if (apply) apply.disabled = true;
+  const replaceWrap = document.getElementById('b78-g-replace-wrap');
+  const replaceCheck = document.getElementById('b78-g-replace-original');
+  if (replaceWrap) replaceWrap.classList.add('hidden');
+  if (replaceCheck) replaceCheck.checked = false;
+  const status = document.getElementById('b78-g-status');
+  if (status) status.textContent = workspace?.rawText ? 'Se recuperó el borrador de Modo G de esta canción.' : '';
+}
+function b78CaptureGWorkspace() {
+  const raw = document.getElementById('b78-g-raw-text');
+  const originalSelect = document.getElementById('b78-g-original-language');
+  const originalName = document.getElementById('b78-g-original-language-name');
+  const targetSelect = document.getElementById('b78-g-target-language');
+  const targetName = document.getElementById('b78-g-target-language-name');
+  const pattern = document.querySelector('input[name="b78-g-pattern"]:checked')?.value || 'original-odd';
+  return {
+    rawText: String(raw?.value || '').slice(0, 250000),
+    originalLanguageKey: b78LanguageKey(originalSelect, originalName),
+    originalLanguageName: String(originalName?.value || '').trim(),
+    targetLanguageKey: b78LanguageKey(targetSelect, targetName),
+    targetLanguageName: String(targetName?.value || '').trim(),
+    pattern,
+    updatedAt: new Date().toISOString()
+  };
+}
+function b78QueueGWorkspaceSave() {
+  const song = songList[currentIndex];
+  if (!song) return;
+  const snapshot = b78CaptureGWorkspace();
+  if (snapshot.rawText.length >= 250000 && String(document.getElementById('b78-g-raw-text')?.value || '').length > 250000) {
+    const status = document.getElementById('b78-g-status');
+    if (status) status.textContent = 'El borrador supera el límite de 250 000 caracteres. Reduce el contenido para conservarlo como borrador local.';
+    return;
+  }
+  if (b78GWorkspaceSaveTimer) clearTimeout(b78GWorkspaceSaveTimer);
+  b78GWorkspaceSaveTimer = setTimeout(() => {
+    b78GWorkspaceSaveTimer = null;
+    song.lyricTranslationGWorkspace = snapshot;
+    updateSongInDB(song);
+  }, 700);
+}
+function b78NormalizeLyricLine(value) {
+  return String(value ?? '')
+    .replace(/^\s*\[(?:\d{1,2}:\d{2}[.:]\d{2,3}|(?:ar|ti|al|by|re|ve|length|offset):[^\]]*)\]\s*/ig, '')
+    .replace(/\[(\d{1,2}:\d{2}[.:]\d{2,3})\]/g, '')
+    .replace(/<\d{2}:\d{2}:\d{2}[.,]\d{3}>/g, '')
+    .normalize('NFKC').toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+function b78CurrentLineRecords(song) {
+  if (!song) return [];
+  if (Array.isArray(song.lrcLines) && song.lrcLines.length) return song.lrcLines.map(line => ({ ...line, text: String(line?.text ?? '') }));
+  const raw = String(song.lyrics || '');
+  if (!raw.trim() || /^\s*(?:no hay letra cargada(?: todavía)?|no hay letra disponible|sin letra disponible)\.?\s*$/i.test(raw)) return [];
+  if (/^\s*\[\d{1,2}:\d{2}[.:]\d{2,3}\]/m.test(raw)) return parseLrcText(raw);
+  return parseTxtText(raw);
+}
+function b78BuildPreview() {
+  const song = songList[currentIndex];
+  const raw = document.getElementById('b78-g-raw-text');
+  const preview = document.getElementById('b78-g-preview');
+  const status = document.getElementById('b78-g-status');
+  const apply = document.getElementById('btn-b78-g-apply');
+  const replaceWrap = document.getElementById('b78-g-replace-wrap');
+  const replaceCheck = document.getElementById('b78-g-replace-original');
+  const originalSelect = document.getElementById('b78-g-original-language');
+  const originalName = document.getElementById('b78-g-original-language-name');
+  const targetSelect = document.getElementById('b78-g-target-language');
+  const targetName = document.getElementById('b78-g-target-language-name');
+  if (!song || !raw || !preview || !apply || !status) return false;
+  b78GParsed = null;
+  apply.disabled = true;
+  preview.replaceChildren();
+  preview.classList.remove('hidden');
+  if (replaceWrap) replaceWrap.classList.add('hidden');
+  if (replaceCheck) replaceCheck.checked = false;
+  const sourceLinesBeforeClean = String(raw.value || '').replace(/\r/g, '').split('\n').length;
+  const lines = b81CleanLyricsImportText(raw.value, { preserveTimestamps: false, removeSectionHeadings: true })
+    .map(line => String(line || '').replace(/^\s*\d+\s*[.)]\s+/, '').replace(/^\s*\uFEFF/, '').trim())
+    .filter(Boolean);
+  const removedNonLyricsLines = Math.max(0, sourceLinesBeforeClean - lines.length);
+  const sourceKey = b78LanguageKey(originalSelect, originalName);
+  const targetKey = b78LanguageKey(targetSelect, targetName);
+  if (!sourceKey || !targetKey) {
+    status.textContent = 'Escribe el nombre de ambos idiomas cuando selecciones «Otro idioma».';
+    return false;
+  }
+  if (sourceKey === targetKey) {
+    status.textContent = 'El idioma original y el traducido deben ser distintos.';
+    return false;
+  }
+  if (lines.length < 2) {
+    status.textContent = 'Pega o importa por lo menos una pareja de líneas, una por idioma.';
+    return false;
+  }
+  const hasOrphan = lines.length % 2 !== 0;
+  const originalOdd = document.querySelector('input[name="b78-g-pattern"]:checked')?.value !== 'translation-odd';
+  const originals = [];
+  const translations = [];
+  for (let i = 0; i + 1 < lines.length; i += 2) {
+    if (originalOdd) { originals.push(lines[i]); translations.push(lines[i + 1]); }
+    else { translations.push(lines[i]); originals.push(lines[i + 1]); }
+  }
+  const currentLines = getSongLyricLines(song);
+  const sameExisting = currentLines.length === originals.length && currentLines.every((line, index) => b78NormalizeLyricLine(line) === b78NormalizeLyricLine(originals[index]));
+  const needsReplace = currentLines.length > 0 && !sameExisting;
+  const title = document.createElement('div');
+  title.className = 'b78-g-preview-summary';
+  title.textContent = `${originals.length} pareja(s) reconocida(s) · ${originalOdd ? 'original en impares' : 'traducción en impares'}`;
+  preview.appendChild(title);
+  const pairList = document.createElement('div');
+  pairList.className = 'b78-g-pair-list';
+  originals.slice(0, 100).forEach((original, index) => {
+    const pair = document.createElement('div');
+    pair.className = 'b78-g-pair';
+    const originalEl = document.createElement('strong'); originalEl.textContent = `${index + 1}. ${original}`;
+    const translatedEl = document.createElement('span'); translatedEl.textContent = translations[index];
+    pair.append(originalEl, translatedEl);
+    pairList.appendChild(pair);
+  });
+  if (originals.length > 100) {
+    const rest = document.createElement('p'); rest.className = 'b78-g-more-lines'; rest.textContent = `Y ${originals.length - 100} pareja(s) más.`; pairList.appendChild(rest);
+  }
+  preview.appendChild(pairList);
+  if (needsReplace && replaceWrap) replaceWrap.classList.remove('hidden');
+  const checkedReplace = !!replaceCheck?.checked;
+  const canApply = !hasOrphan && (!needsReplace || checkedReplace);
+  apply.disabled = !canApply;
+  b78GParsed = { originals, translations, sourceKey, targetKey, needsReplace, sameExisting, hasOrphan, pattern: originalOdd ? 'original-odd' : 'translation-odd' };
+  const cleanedNote = removedNonLyricsLines ? ` Se omitieron ${removedNonLyricsLines} línea(s) vacía(s), encabezado(s) o texto ajeno a la letra.` : '';
+  if (hasOrphan) status.textContent = `Hay ${lines.length} líneas útiles: la última no tiene pareja. Añade la línea que falta antes de aplicar.${cleanedNote}`;
+  else if (needsReplace && !checkedReplace) status.textContent = 'Las líneas originales no coinciden con la letra actual. Marca «Usar también la letra original reconocida» si quieres sustituirla. No se modificará nada hasta que confirmes.' + cleanedNote;
+  else if (needsReplace) status.textContent = 'Se detectó un cambio en el texto original. Al aplicar, se conservarán tiempos solo en las líneas que coincidan con seguridad.' + cleanedNote;
+  else status.textContent = `Se reconocieron ${originals.length} parejas. El texto útil está limpio y los espacios vacíos/encabezados no se cuentan.${cleanedNote}`;
+  return canApply;
+}
+function b78ScheduleGPreview() {
+  // Invalida el resultado anterior en el mismo evento; no debe poder aplicarse una previsualización vieja.
+  b78GParsed = null;
+  const apply = document.getElementById('btn-b78-g-apply');
+  if (apply) apply.disabled = true;
+  if (b78GPreviewTimer) clearTimeout(b78GPreviewTimer);
+  b78GPreviewTimer = setTimeout(() => { b78GPreviewTimer = null; b78BuildPreview(); }, 280);
+}
+function b78RenderGStatus(message, isError = false) {
+  const status = document.getElementById('b78-g-status');
+  if (!status) return;
+  status.textContent = String(message || '');
+  status.classList.toggle('is-error', !!isError);
+}
+function b78ApplyGOriginalLines(song, originals) {
+  const oldRecords = b78CurrentLineRecords(song);
+  const oldKaraokeWords = song.karaokeWords && typeof song.karaokeWords === 'object' ? song.karaokeWords : {};
+  const queues = new Map();
+  oldRecords.forEach((line, index) => {
+    const norm = b78NormalizeLyricLine(line.text);
+    if (!norm) return;
+    if (!queues.has(norm)) queues.set(norm, []);
+    queues.get(norm).push(index);
+  });
+  const oldIndexForNew = [];
+  const newRecords = originals.map(text => {
+    const norm = b78NormalizeLyricLine(text);
+    const candidates = queues.get(norm);
+    const oldIndex = candidates?.length ? candidates.shift() : null;
+    oldIndexForNew.push(oldIndex);
+    const prior = oldIndex === null || oldIndex === undefined ? null : oldRecords[oldIndex];
+    return prior ? { ...prior, text: String(text), instrumental: !!prior.instrumental } : { time: null, text: String(text), instrumental: false };
+  });
+  const nextKaraokeWords = {};
+  const nextKaraokeProgressByLine = {};
+  newRecords.forEach((line, newIndex) => {
+    const oldIndex = oldIndexForNew[newIndex];
+    if (oldIndex === null || oldIndex === undefined) return;
+    const previousText = String(oldRecords[oldIndex]?.text ?? '').trim();
+    // La calibración por palabra/progreso solo se conserva si el texto literal de la línea coincide.
+    if (previousText === String(line.text ?? '').trim()) {
+      if (Array.isArray(oldKaraokeWords[oldIndex])) nextKaraokeWords[newIndex] = oldKaraokeWords[oldIndex].map(word => ({ ...word }));
+      const priorLineProgress = song.karaokeProgressByLine?.[String(oldIndex)];
+      if (priorLineProgress && typeof priorLineProgress === 'object') nextKaraokeProgressByLine[String(newIndex)] = { ...priorLineProgress, markedWordIndices: Array.isArray(priorLineProgress.markedWordIndices) ? [...priorLineProgress.markedWordIndices] : [] };
+    }
+  });
+  const remapAlignedMap = sourceMap => {
+    if (!sourceMap || typeof sourceMap !== 'object') return sourceMap;
+    const output = {};
+    Object.entries(sourceMap).forEach(([languageKey, values]) => {
+      if (!Array.isArray(values)) { output[languageKey] = values; return; }
+      output[languageKey] = newRecords.map((_, newIndex) => {
+        const oldIndex = oldIndexForNew[newIndex];
+        return oldIndex === null || oldIndex === undefined ? '' : String(values[oldIndex] ?? '');
+      });
+    });
+    return output;
+  };
+  const remapSingleArray = values => Array.isArray(values) ? newRecords.map((_, newIndex) => {
+    const oldIndex = oldIndexForNew[newIndex];
+    return oldIndex === null || oldIndex === undefined ? '' : String(values[oldIndex] ?? '');
+  }) : values;
+  const remapLineProgress = (progress, fieldName, requireExactText = false) => {
+    if (!progress || !Number.isInteger(Number(progress[fieldName]))) return progress;
+    const oldIndex = Number(progress[fieldName]);
+    if (oldIndex === oldRecords.length) return { ...progress, [fieldName]: newRecords.length };
+    const newIndex = oldIndexForNew.findIndex((mapped, index) => mapped === oldIndex && (!requireExactText || String(oldRecords[oldIndex]?.text ?? '').trim() === String(newRecords[index]?.text ?? '').trim()));
+    return newIndex >= 0 ? { ...progress, [fieldName]: newIndex } : null;
+  };
+  const originalTranslationMap = song.lyricTranslationsByLanguage;
+  const originalDraftMap = song.lyricTranslationDraftsByLanguage;
+  song.lrcLines = newRecords;
+  song.lyrics = newRecords.map(line => line.text).join('\n');
+  song.karaokeWords = nextKaraokeWords;
+  song.karaokeProgressByLine = nextKaraokeProgressByLine;
+  if (originalTranslationMap && typeof originalTranslationMap === 'object') song.lyricTranslationsByLanguage = remapAlignedMap(originalTranslationMap);
+  if (originalDraftMap && typeof originalDraftMap === 'object') song.lyricTranslationDraftsByLanguage = remapAlignedMap(originalDraftMap);
+  if (Array.isArray(song.lyricTranslations)) song.lyricTranslations = remapSingleArray(song.lyricTranslations);
+  if (Array.isArray(song.lyricTranslationsByLanguage?.es)) song.lyricTranslations = [...song.lyricTranslationsByLanguage.es];
+  const karaokeProgress = remapLineProgress(song.karaokeProgress, 'lineIndex', true);
+  if (karaokeProgress) song.karaokeProgress = karaokeProgress; else delete song.karaokeProgress;
+  const studioProgress = remapLineProgress(song.lyricsStudioProgress, 'nextLineIndex');
+  if (studioProgress) song.lyricsStudioProgress = studioProgress; else delete song.lyricsStudioProgress;
+  studioLines = newRecords.map(line => ({ ...line }));
+  const savedLineProgress = Number(song.lyricsStudioProgress?.nextLineIndex);
+  const firstUntimed = studioLines.findIndex(line => line.time === null || line.time === undefined || !Number.isFinite(Number(line.time)));
+  if (Number.isInteger(savedLineProgress) && savedLineProgress >= 0 && savedLineProgress <= studioLines.length) studioTapIndex = savedLineProgress;
+  else studioTapIndex = firstUntimed >= 0 ? firstUntimed : studioLines.length;
+  renderStudioList();
+  displayLyrics(song.lyrics);
+}
+async function b78ApplyGImport() {
+  const song = songList[currentIndex];
+  const parsed = b78GParsed;
+  if (!song || !parsed || parsed.hasOrphan) { b78RenderGStatus('Primero reconoce un bloque completo de parejas.', true); return; }
+  if (parsed.needsReplace && !document.getElementById('b78-g-replace-original')?.checked) {
+    b78RenderGStatus('No se aplicó: confirma explícitamente si deseas sustituir la letra original.', true); return;
+  }
+  if (parsed.needsReplace && !confirm('La letra original actual no coincide con el texto pegado. ¿Quieres sustituirla? Se conservarán tiempos solo para líneas coincidentes y la calibración por palabra únicamente cuando el texto literal no cambie.')) return;
+  // Si no hay letra, se crea el modelo de líneas. Si ya coincide, solo se normaliza el modelo cuando aún no existía.
+  if (!parsed.sameExisting || !Array.isArray(song.lrcLines) || !song.lrcLines.length) {
+    b78ApplyGOriginalLines(song, parsed.originals);
+  }
+  song.lyricsOriginalLanguageKey = parsed.sourceKey;
+  b78TranslationEditingLanguageKey = parsed.targetKey;
+  b78SetTranslationEditorLanguage(parsed.targetKey, document.getElementById('b78-g-target-language-name')?.value || '');
+  b77TranslationDraft = [...parsed.translations];
+  b77TranslationDraftsByLanguage[parsed.targetKey] = [...parsed.translations];
+  song.lyricTranslationDraftsByLanguage = song.lyricTranslationDraftsByLanguage && typeof song.lyricTranslationDraftsByLanguage === 'object' ? { ...song.lyricTranslationDraftsByLanguage } : {};
+  // B81: al pulsar Aplicar, se confirman también las parejas traducidas; no queda un paso manual pendiente.
+  song.lyricTranslationsByLanguage = song.lyricTranslationsByLanguage && typeof song.lyricTranslationsByLanguage === 'object' ? { ...song.lyricTranslationsByLanguage } : {};
+  song.lyricTranslationsByLanguage[parsed.targetKey] = [...parsed.translations];
+  if (parsed.targetKey === 'es') song.lyricTranslations = [...parsed.translations];
+  delete song.lyricTranslationDraftsByLanguage[parsed.targetKey];
+  if (song.lyricTranslationManualDraftsByLanguage) delete song.lyricTranslationManualDraftsByLanguage[parsed.targetKey];
+  b77TranslationDraft = [...parsed.translations];
+  b77TranslationDraftsByLanguage[parsed.targetKey] = [...parsed.translations];
+  if (b78TranslationAutosaveTimer) { clearTimeout(b78TranslationAutosaveTimer); b78TranslationAutosaveTimer = null; }
+  if (b78GWorkspaceSaveTimer) { clearTimeout(b78GWorkspaceSaveTimer); b78GWorkspaceSaveTimer = null; }
+  const workspace = b78CaptureGWorkspace();
+  song.lyricTranslationGWorkspace = workspace;
+  b78GWorkspaceSongKey = b78SongStableKey(song);
+  b78SetTranslationEditorLanguage(parsed.targetKey, document.getElementById('b78-g-target-language-name')?.value || '');
+  const stored = await updateSongInDB(song);
+  const vaultStored = persistSongProfileVaultRecord(buildSongProfileRecord(song, { lastSongId: song.id ?? null, archived: false }));
+  markAutoBackupDirty('Modo G: letras y traducción aplicadas');
+  b78PrepareTranslationEditorForStudio();
+  b77RenderTranslationRows(parsed.translations);
+  if (stored || vaultStored) {
+    b78RenderGStatus(`Se aplicaron y guardaron ${parsed.originals.length} parejas. La letra original, la traducción y el idioma seleccionado quedaron guardados automáticamente; no necesitas pulsar «Guardar traducción».`);
+    showToast(vaultStored ? 'Modo G: letra y traducción guardadas automáticamente.' : 'Modo G: se guardó en el almacén principal; la copia secundaria no pudo actualizarse.', vaultStored ? 'success' : 'warning', vaultStored ? 3500 : 6500);
+  } else {
+    b78RenderGStatus('No se pudo confirmar el guardado en los almacenes. No cierres ni restablezcas el navegador; exporta un respaldo y comprueba el almacenamiento.', true);
+    showToast('No se pudo confirmar el guardado de Modo G. Comprueba el almacenamiento.', 'warning', 6500);
+  }
+}
+function b78HandleGSourceChange() {
+  const originalSelect = document.getElementById('b78-g-original-language');
+  const targetSelect = document.getElementById('b78-g-target-language');
+  document.getElementById('b78-g-original-language-name')?.classList.toggle('hidden', originalSelect?.value !== 'other');
+  document.getElementById('b78-g-target-language-name')?.classList.toggle('hidden', targetSelect?.value !== 'other');
+  b78QueueGWorkspaceSave();
+  b78ScheduleGPreview();
+}
+function b78ImportFullBilingualFile(file) {
+  if (!file) return;
+  if (file.size > 2_000_000) { b78RenderGStatus('El archivo supera 2 MB. Reduce el archivo para poder previsualizarlo con seguridad.', true); return; }
+  file.text().then(text => {
+    const textarea = document.getElementById('b78-g-raw-text');
+    const cleanText = b81CleanLyricsImportText(text, { preserveTimestamps: false, removeSectionHeadings: true }).join('\n');
+    if (textarea) textarea.value = cleanText;
+    const details = document.getElementById('b78-g-mode');
+    if (details) details.open = true;
+    b78QueueGWorkspaceSave();
+    b78BuildPreview();
+  }).catch(error => {
+    console.warn('No se pudo leer el archivo bilingüe de Modo G:', error);
+    b78RenderGStatus('No se pudo leer el archivo. Prueba con texto UTF-8 o pega el contenido en el cuadro.', true);
+  });
+}
+const b78GRawText = document.getElementById('b78-g-raw-text');
+const b78GFileInput = document.getElementById('input-b78-g-file');
+const b78GDropzone = document.getElementById('b78-g-dropzone');
+const b78GImportButton = document.getElementById('btn-b78-g-import-file');
+const b78GPreviewButton = document.getElementById('btn-b78-g-preview');
+const b78GApplyButton = document.getElementById('btn-b78-g-apply');
+if (b78GRawText) {
+  b78GRawText.addEventListener('input', () => { b78QueueGWorkspaceSave(); b78ScheduleGPreview(); });
+  b78GRawText.addEventListener('paste', event => {
+    const pasted = event.clipboardData?.getData('text/plain');
+    if (typeof pasted !== 'string' || !pasted) return;
+    event.preventDefault();
+    const cleaned = b81CleanLyricsImportText(pasted, { preserveTimestamps: false, removeSectionHeadings: true }).join('\n');
+    const start = Number(b78GRawText.selectionStart) || 0;
+    const end = Number(b78GRawText.selectionEnd) || start;
+    b78GRawText.setRangeText(cleaned, start, end, 'end');
+    b78QueueGWorkspaceSave();
+    b78ScheduleGPreview();
+  });
+  b78GRawText.addEventListener('blur', () => {
+    const cleaned = b81CleanLyricsImportText(b78GRawText.value, { preserveTimestamps: false, removeSectionHeadings: true }).join('\n');
+    if (cleaned !== b78GRawText.value) b78GRawText.value = cleaned;
+    b78QueueGWorkspaceSave();
+    // Recalcular de inmediato: el blur ocurre justo antes de que el usuario pulse Aplicar.
+    b78BuildPreview();
+  });
+}
+['b78-g-original-language','b78-g-target-language'].forEach(id => document.getElementById(id)?.addEventListener('change', b78HandleGSourceChange));
+['b78-g-original-language-name','b78-g-target-language-name'].forEach(id => document.getElementById(id)?.addEventListener('input', b78HandleGSourceChange));
+document.querySelectorAll('input[name="b78-g-pattern"]').forEach(radio => radio.addEventListener('change', b78HandleGSourceChange));
+if (document.getElementById('b78-g-replace-original')) document.getElementById('b78-g-replace-original').addEventListener('change', () => {
+  const check = document.getElementById('b78-g-replace-original');
+  const apply = document.getElementById('btn-b78-g-apply');
+  if (!b78GParsed || !apply) return;
+  apply.disabled = !!b78GParsed.hasOrphan || (!!b78GParsed.needsReplace && !check?.checked);
+  if (b78GParsed.needsReplace && check?.checked) b78RenderGStatus('Confirmación activada: al aplicar, se reemplazará la letra original y se conservarán solo las marcas que coincidan con seguridad.');
+  else if (b78GParsed.needsReplace) b78RenderGStatus('La letra original actual no coincide. Marca la casilla si deseas sustituirla.');
+});
+if (b78GPreviewButton) b78GPreviewButton.addEventListener('click', () => { playSFX('click'); b78BuildPreview(); });
+if (b78GApplyButton) b78GApplyButton.addEventListener('click', () => { playSFX('click'); b78ApplyGImport(); });
+if (b78GImportButton && b78GFileInput) b78GImportButton.addEventListener('click', () => b78GFileInput.click());
+if (b78GFileInput) b78GFileInput.addEventListener('change', event => {
+  const file = event.target.files?.[0]; event.target.value = '';
+  b78ImportFullBilingualFile(file);
+});
+if (b78GDropzone) {
+  b78GDropzone.addEventListener('dragover', event => { event.preventDefault(); event.stopPropagation(); b78GDropzone.classList.add('drag-over'); });
+  b78GDropzone.addEventListener('dragleave', event => { event.preventDefault(); b78GDropzone.classList.remove('drag-over'); });
+  b78GDropzone.addEventListener('drop', event => {
+    event.preventDefault(); event.stopPropagation(); b78GDropzone.classList.remove('drag-over');
+    const file = event.dataTransfer?.files?.[0];
+    if (file) b78ImportFullBilingualFile(file);
+    else if (event.dataTransfer?.getData('text/plain')) {
+      if (b78GRawText) b78GRawText.value = b81CleanLyricsImportText(event.dataTransfer.getData('text/plain'), { preserveTimestamps: false, removeSectionHeadings: true }).join('\n');
+      b78QueueGWorkspaceSave(); b78BuildPreview();
+    }
+  });
+  b78GDropzone.addEventListener('click', () => b78GFileInput?.click());
+  b78GDropzone.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); b78GFileInput?.click(); } });
+}
+
+function b77OpenTranslationEditor() {
+  const song = songList[currentIndex];
+  if (!song) { showToast('Carga una canción primero.', 'error'); return; }
+  const nextSongKey = b78SongStableKey(song);
+  if (b77TranslationDraftSongKey !== nextSongKey) {
+    b77TranslationDraftSongKey = nextSongKey;
+    b77TranslationDraftsByLanguage = {};
+    let savedLanguage = 'es';
+    try { savedLanguage = localStorage.getItem(GLASSTRACK_LYRICS_TRANSLATION_EDITOR_LANGUAGE_KEY) || lyricsTranslationDisplayLanguage || 'es'; } catch (_) {}
+    if (savedLanguage.startsWith('other:')) {
+      if (b77TranslationLanguageSelect) b77TranslationLanguageSelect.value = 'other';
+      if (b77TranslationLanguageName) { b77TranslationLanguageName.value = savedLanguage.slice(6).replace(/-/g, ' '); b77TranslationLanguageName.classList.remove('hidden'); }
+    } else {
+      if (b77TranslationLanguageSelect) b77TranslationLanguageSelect.value = b78KnownTranslationLanguages.includes(savedLanguage) ? savedLanguage : 'es';
+      if (b77TranslationLanguageName) { b77TranslationLanguageName.value = ''; b77TranslationLanguageName.classList.add('hidden'); }
+    }
+    b77SetCurrentTranslationLanguage();
+    b78RestoreGWorkspace(song);
+  } else {
+    b77CaptureTranslationInputs();
+  }
+  b77SetCurrentTranslationLanguage();
+  const key = b77TranslationEditingLanguageKey;
+  b77TranslationDraft = b77TranslationDraftsByLanguage[key] || b77GetDraftForLanguage(song, key);
+  b77TranslationDraftsByLanguage[key] = [...b77TranslationDraft];
+  if (b77TranslationTitle) b77TranslationTitle.textContent = `${song.title || 'Canción sin título'} · ${song.artist || 'Artista desconocido'}`;
+  activateStudioTab('translation');
+}
+if (b77TranslateLyricsButton) b77TranslateLyricsButton.addEventListener('click', () => { playSFX('open'); b77OpenTranslationEditor(); });
+if (b77TranslationLanguageSelect) b77TranslationLanguageSelect.addEventListener('change', () => {
+  const isOther = b77TranslationLanguageSelect.value === 'other';
+  b77TranslationLanguageName?.classList.toggle('hidden', !isOther);
+  b77LanguageSelectionChanged();
+});
+if (b77TranslationLanguageName) b77TranslationLanguageName.addEventListener('change', b77LanguageSelectionChanged);
+function b77CloseTranslationEditor() {
+  b78FlushTranslationDraft();
+  closeModal(b77TranslationManualModal);
+  activateStudioTab('lines');
+}
+['btn-close-lyrics-translation', 'btn-cancel-lyrics-translation'].forEach(id => {
+  const button = document.getElementById(id);
+  if (button) button.addEventListener('click', () => { playSFX('close'); b77CloseTranslationEditor(); });
+});
+if (b77TranslationManualModal) b77TranslationManualModal.addEventListener('click', event => { if (event.target === b77TranslationManualModal) closeModal(b77TranslationManualModal); });
+['btn-close-translation-manual', 'btn-cancel-translation-manual'].forEach(id => {
+  const button = document.getElementById(id);
+  if (button) button.addEventListener('click', () => closeModal(b77TranslationManualModal));
+});
+const b77OpenManualTranslationButton = document.getElementById('btn-open-translation-manual');
+if (b77OpenManualTranslationButton) b77OpenManualTranslationButton.addEventListener('click', () => {
+  const song = songList[currentIndex];
+  const savedManual = song?.lyricTranslationManualDraftsByLanguage?.[b77TranslationEditingLanguageKey];
+  if (b77TranslationManualText) b77TranslationManualText.value = typeof savedManual === 'string' ? savedManual : b77TranslationDraft.join('\n');
+  if (b77TranslationManualStatus) { b77TranslationManualStatus.textContent = ''; b77TranslationManualStatus.classList.remove('is-error'); }
+  openModal(b77TranslationManualModal);
+});
+if (b77TranslationManualText) b77TranslationManualText.addEventListener('input', () => {
+  const song = songList[currentIndex];
+  if (!song) return;
+  b78QueueTranslationDraftSave(song, b77TranslationEditingLanguageKey, b77TranslationDraft, b77TranslationManualText.value);
+});
+function b77CleanImportedTranslationText(rawText, fileName = '') {
+  const ext = String(fileName).split('.').pop().toLowerCase();
+  let lines = String(rawText || '').replace(/^\uFEFF/, '').replace(/\r/g, '').split('\n');
+  if (ext === 'vtt' || /^WEBVTT/m.test(String(rawText))) {
+    lines = lines.filter(line => !/^\s*WEBVTT\b/i.test(line) && !/^\s*NOTE\b/i.test(line) && !/^\s*\d{2}:\d{2}:\d{2}[.,]\d{3}\s+-->/.test(line));
+  }
+  lines = lines.filter(line => !/^\s*\d+\s*$/.test(line) && !/^\s*\d{2}:\d{2}(?::\d{2})?[.,]\d{1,3}\s+-->/.test(line));
+  lines = lines.map(line => line
+    .replace(/\[(\d{1,2}:\d{2}[.:]\d{2,3})\]/g, '')
+    .replace(/^\s*\[(?:ar|ti|al|by|re|ve|length|offset):[^\]]*\]\s*/i, '')
+    .replace(/<\d{2}:\d{2}:\d{2}[.,]\d{3}>/g, '')
+    .trim());
+  while (lines.length && !lines[0]) lines.shift();
+  while (lines.length && !lines[lines.length - 1]) lines.pop();
+  return lines;
+}
+function b77ApplyTranslationLines(values, fromManual = false) {
+  const song = songList[currentIndex];
+  const sourceLines = getSongLyricLines(song);
+  const lines = Array.isArray(values) ? values.map(line => String(line ?? '')) : [];
+  if (!song || !sourceLines.length || lines.length !== sourceLines.length) {
+    const message = `Hay ${lines.length} líneas traducidas y ${sourceLines.length} líneas originales. Deben coincidir para evitar asignar traducciones al verso equivocado; para crear o reemplazar el original, usa Modo G.`;
+    if (b77TranslationManualStatus) { b77TranslationManualStatus.textContent = message; b77TranslationManualStatus.classList.add('is-error'); }
+    if (b77TranslationStatus) { b77TranslationStatus.textContent = message; b77TranslationStatus.classList.add('is-error'); }
+    return false;
+  }
+  b77TranslationDraft = lines;
+  b77TranslationDraftsByLanguage[b77TranslationEditingLanguageKey] = [...lines];
+  if (fromManual) {
+    if (song.lyricTranslationManualDraftsByLanguage) delete song.lyricTranslationManualDraftsByLanguage[b77TranslationEditingLanguageKey];
+    closeModal(b77TranslationManualModal);
+  }
+  b77RenderTranslationRows(lines);
+  b78PersistTranslationDraftNow(song, b77TranslationEditingLanguageKey, lines);
+  b77SetTranslationStatus('Texto asociado por posición. El borrador se guardó automáticamente; pulsa «Guardar traducción» para confirmarlo.');
+  return true;
+}
+const b77ApplyManualTranslationButton = document.getElementById('btn-apply-translation-manual');
+if (b77ApplyManualTranslationButton) b77ApplyManualTranslationButton.addEventListener('click', () => {
+  const values = String(b77TranslationManualText?.value || '').replace(/\r/g, '').split('\n');
+  while (values.length && !values[values.length - 1].trim()) values.pop();
+  b77ApplyTranslationLines(values, true);
+});
+const b77TranslationFileButton = document.getElementById('btn-translation-file');
+async function b77ImportTranslationFile(file) {
+  if (!file) return;
+  try {
+    const content = await file.text();
+    const values = b77CleanImportedTranslationText(content, file.name).filter(line => String(line || '').trim());
+    const song = songList[currentIndex];
+    const expected = getSongLyricLines(song).length;
+    if (expected > 0 && values.length === expected) {
+      b77ApplyTranslationLines(values, false);
+    } else {
+      if (b77TranslationManualText) b77TranslationManualText.value = values.join('\n');
+      if (b77TranslationManualStatus) {
+        b77TranslationManualStatus.textContent = `El archivo contiene ${values.length} líneas y la letra original tiene ${expected}. Ajusta la división manualmente antes de aplicarlo, o usa Modo G para importar original y traducción juntos.`;
+        b77TranslationManualStatus.classList.add('is-error');
+      }
+      openModal(b77TranslationManualModal);
+      b77SetTranslationStatus('El archivo no coincide línea por línea. Se abrió el editor manual para revisar el emparejamiento.', true);
+    }
+    if (b77TranslationFileInput) b77TranslationFileInput.value = '';
+  } catch (error) {
+    console.warn('No se pudo leer el archivo de traducción:', error);
+    b77SetTranslationStatus('No se pudo leer el archivo. Prueba con un archivo de texto UTF-8.', true);
+  }
+}
+if (b77TranslationFileButton && b77TranslationFileInput) b77TranslationFileButton.addEventListener('click', () => b77TranslationFileInput.click());
+if (b77TranslationFileInput) b77TranslationFileInput.addEventListener('change', event => b77ImportTranslationFile(event.target.files?.[0]));
+if (b77TranslationDropzone) {
+  b77TranslationDropzone.addEventListener('dragover', event => { event.preventDefault(); event.stopPropagation(); b77TranslationDropzone.classList.add('drag-over'); });
+  b77TranslationDropzone.addEventListener('dragleave', event => { event.preventDefault(); b77TranslationDropzone.classList.remove('drag-over'); });
+  b77TranslationDropzone.addEventListener('drop', event => {
+    event.preventDefault(); event.stopPropagation(); b77TranslationDropzone.classList.remove('drag-over');
+    const file = event.dataTransfer?.files?.[0];
+    if (file) b77ImportTranslationFile(file);
+  });
+  b77TranslationDropzone.addEventListener('click', () => b77TranslationFileInput?.click());
+  b77TranslationDropzone.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); b77TranslationFileInput?.click(); } });
+}
+const b77SaveTranslationButton = document.getElementById('btn-save-lyrics-translation');
+if (b77SaveTranslationButton) b77SaveTranslationButton.addEventListener('click', async () => {
+  const song = songList[currentIndex];
+  if (!song) { b77SetTranslationStatus('No hay ninguna canción seleccionada.', true); return; }
+  const expectedLines = getSongLyricLines(song).length;
+  b77CaptureTranslationInputs();
+  const fields = Array.from(b77TranslationRows?.querySelectorAll('.b77-translation-input') || []);
+  const values = fields.map(field => String(field.value || '').replace(/\r/g, '').trim());
+  if (values.length !== expectedLines || !expectedLines) { b77SetTranslationStatus('No se guardó: revisa que exista una traducción por cada línea original. Si todavía no hay letra original, utiliza Modo G.', true); return; }
+  if (b78TranslationAutosaveTimer) { clearTimeout(b78TranslationAutosaveTimer); b78TranslationAutosaveTimer = null; }
+  b77TranslationDraft = values;
+  b77TranslationDraftsByLanguage[b77TranslationEditingLanguageKey] = [...values];
+  const existingMap = song.lyricTranslationsByLanguage && typeof song.lyricTranslationsByLanguage === 'object' ? { ...song.lyricTranslationsByLanguage } : {};
+  // Solo se confirma el idioma visible. Los borradores de otros idiomas siguen siendo borradores.
+  existingMap[b77TranslationEditingLanguageKey] = [...values];
+  song.lyricTranslationsByLanguage = existingMap;
+  if (b77TranslationEditingLanguageKey === 'es') song.lyricTranslations = [...values];
+  else if (Array.isArray(song.lyricTranslations) && b77TranslationEditingLanguageKey === 'es') song.lyricTranslations = [...values];
+  song.lyricTranslationDraftsByLanguage = song.lyricTranslationDraftsByLanguage && typeof song.lyricTranslationDraftsByLanguage === 'object' ? { ...song.lyricTranslationDraftsByLanguage } : {};
+  delete song.lyricTranslationDraftsByLanguage[b77TranslationEditingLanguageKey];
+  if (song.lyricTranslationManualDraftsByLanguage) delete song.lyricTranslationManualDraftsByLanguage[b77TranslationEditingLanguageKey];
+  const stored = await updateSongInDB(song);
+  const vaultStored = persistSongProfileVaultRecord(buildSongProfileRecord(song, { lastSongId: song.id ?? null, archived: false }));
+  markAutoBackupDirty('traducción de letras');
+  if (!stored && !vaultStored) {
+    b77SetTranslationStatus('No se pudo confirmar el guardado. No cierres ni restablezcas el navegador; exporta un respaldo y revisa el almacenamiento.', true);
+    return;
+  }
+  if (!vaultStored) {
+    b77SetTranslationStatus('La traducción se guardó en el almacén principal, pero la bóveda secundaria no pudo actualizarse. Exporta un ZIP completo a una carpeta externa.', true);
+  } else {
+    b77SetTranslationStatus('Traducción guardada sin modificar los tiempos originales.');
+  }
+  b77TranslationDraftsByLanguage[b77TranslationEditingLanguageKey] = [...values];
+  displayLyrics(song.lyrics || getSongLyricLines(song).join('\n'));
+  if (vaultStored) showToast('Traducción guardada.', 'success', 2200);
+  else showToast('Traducción guardada en el almacén principal; exporta un ZIP externo porque la bóveda secundaria no pudo actualizarse.', 'warning', 6500);
+});
+const b78TranslationDelete = document.getElementById('btn-b78-translation-delete');
+if (b78TranslationDelete) b78TranslationDelete.addEventListener('click', async () => {
+  const song = songList[currentIndex];
+  if (!song) return;
+  const lang = b77TranslationEditingLanguageKey;
+  if (!confirm(`¿Eliminar permanentemente la traducción guardada del idioma «${lang}»? La letra original, sus tiempos y las demás traducciones se conservarán.`)) return;
+  const map = song.lyricTranslationsByLanguage && typeof song.lyricTranslationsByLanguage === 'object' ? { ...song.lyricTranslationsByLanguage } : {};
+  delete map[lang];
+  song.lyricTranslationsByLanguage = map;
+  if (lang === 'es') delete song.lyricTranslations;
+  if (song.lyricTranslationDraftsByLanguage) delete song.lyricTranslationDraftsByLanguage[lang];
+  if (song.lyricTranslationManualDraftsByLanguage) delete song.lyricTranslationManualDraftsByLanguage[lang];
+  delete b77TranslationDraftsByLanguage[lang];
+  b77TranslationDraft = [];
+  const stored = await updateSongInDB(song);
+  const vaultStored = persistSongProfileVaultRecord(buildSongProfileRecord(song, { lastSongId: song.id ?? null, archived: false }));
+  b77RenderTranslationRows([]);
+  b77SetTranslationStatus(stored || vaultStored ? 'Se eliminó la traducción de este idioma. El original y los demás idiomas se conservaron.' : 'No se pudo confirmar la eliminación; revisa el almacenamiento antes de continuar.', !(stored || vaultStored));
+  markAutoBackupDirty('eliminación de traducción');
+});
+window.addEventListener('beforeunload', () => {
+  try {
+    const song = songList[currentIndex];
+    if (song && b77TranslationRows && !b77TranslationRows.closest('.hidden')) {
+      const fields = Array.from(b77TranslationRows.querySelectorAll('.b77-translation-input'));
+      if (fields.length) b78PersistTranslationDraftNow(song, b77TranslationEditingLanguageKey, fields.map(field => field.value));
+    }
+    if (songList[currentIndex] && b78GRawText) {
+      if (b78GWorkspaceSaveTimer) clearTimeout(b78GWorkspaceSaveTimer);
+      songList[currentIndex].lyricTranslationGWorkspace = b78CaptureGWorkspace();
+      updateSongInDB(songList[currentIndex]);
+    }
+  } catch (_) {}
+});
+// ---- Exportación LRC simple y por lotes ----
+const b77ExportModal = document.getElementById('modal-studio-export');
+const b77ExportList = document.getElementById('b77-export-song-list');
+const b77ExportPanel = document.getElementById('b77-export-selection-panel');
+const b77ExportCount = document.getElementById('b77-export-selection-count');
+const b77ExportNote = document.getElementById('b77-export-note');
+function b77SafeFilePart(value, fallback = 'letra') {
+  const cleaned = String(value || '').normalize('NFKC').replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').replace(/\s+/g, ' ').trim().replace(/[. ]+$/g, '');
+  return (cleaned || fallback).slice(0, 100);
+}
+function b77BuildLrcText(lines) {
+  const timed = (Array.isArray(lines) ? lines : []).map((line, index) => ({ line, index }))
+    .filter(item => item.line && item.line.time !== null && item.line.time !== undefined && Number.isFinite(Number(item.line.time)) && Number(item.line.time) >= 0 && (String(item.line.text ?? '').trim() || item.line.instrumental))
+    .sort((a, b) => Number(a.line.time) - Number(b.line.time) || a.index - b.index);
+  if (!timed.length) return '';
+  return timed.map(({ line }) => `[${formatLrcTime(Number(line.time))}]${line.instrumental ? '[Instrumental] ' : ''}${String(line.text ?? '')}`).join('\n');
+}
+function b77GetExportableLyricsSongs() {
+  return (Array.isArray(songList) ? songList : []).map((song, index) => {
+    if (!song) return null;
+    let lines = Array.isArray(song.lrcLines) ? song.lrcLines : [];
+    if (!lines.some(line => line && line.time !== null && line.time !== undefined && Number.isFinite(Number(line.time)))) {
+      const raw = String(song.lyrics || '');
+      if (/\[\d{1,2}:\d{2}[.:]\d{2,3}\]/.test(raw)) lines = parseLrcText(raw);
+    }
+    const text = b77BuildLrcText(lines);
+    if (!text) return null;
+    const baseName = `${b77SafeFilePart(song.title || song.originalFileName || `cancion-${index + 1}`)}${song.artist ? ` - ${b77SafeFilePart(song.artist)}` : ''}`;
+    return { song, index, lines, text, fileName: `${baseName}.lrc` };
+  }).filter(Boolean);
+}
+function refreshB77ExportSongList() {
+  if (!b77ExportList) return;
+  const items = b77GetExportableLyricsSongs();
+  b77ExportList.innerHTML = '';
+  if (!items.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-msg';
+    empty.textContent = 'No hay canciones con tiempos válidos para exportar a .lrc.';
+    b77ExportList.appendChild(empty);
+    if (b77ExportNote) b77ExportNote.textContent = 'Solo se exportan líneas con marcas de tiempo válidas.';
+    updateB77ExportCount();
+    return;
+  }
+  items.forEach(item => {
+    const label = document.createElement('label');
+    label.className = 'b77-export-song-item';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'b77-export-song-check';
+    checkbox.dataset.songIndex = String(item.index);
+    checkbox.addEventListener('change', updateB77ExportCount);
+    const title = document.createElement('span');
+    title.className = 'b77-export-song-title';
+    title.textContent = item.song.title || item.song.originalFileName || `Canción ${item.index + 1}`;
+    const meta = document.createElement('small');
+    meta.textContent = `${item.song.artist || 'Artista desconocido'} · ${item.lines.filter(line => line && line.time !== null && line.time !== undefined && Number.isFinite(Number(line.time))).length} líneas con tiempo`;
+    label.append(checkbox, title, meta);
+    b77ExportList.appendChild(label);
+  });
+  if (b77ExportNote) b77ExportNote.textContent = `${items.length} canción(es) con letras exportables. Las canciones sin tiempos válidos quedan fuera de la selección.`;
+  updateB77ExportCount();
+}
+function updateB77ExportCount() {
+  if (!b77ExportCount || !b77ExportList) return;
+  const count = b77ExportList.querySelectorAll('.b77-export-song-check:checked').length;
+  b77ExportCount.textContent = `${count} canción(es) seleccionada(s)`;
+}
+function b77ExportCurrentLrc() {
+  const song = songList[currentIndex];
+  const text = b77BuildLrcText(studioLines);
+  if (!song || !text) { showToast('La canción actual aún no tiene líneas con tiempos válidos.', 'error'); return; }
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  downloadFileBlob(blob, `${b77SafeFilePart(song.title || 'letra')}.lrc`);
+  try { navigator.clipboard?.writeText(text).catch(() => {}); } catch (_) {}
+  if (b77ExportNote) b77ExportNote.textContent = 'La letra actual se descargó en formato .lrc; también se intentó copiar el texto al portapapeles.';
+  showToast('Archivo .lrc descargado.', 'success', 2400);
+}
+function b77SelectedExportItems() {
+  const chosenIndexes = new Set(Array.from(b77ExportList?.querySelectorAll('.b77-export-song-check:checked') || []).map(input => Number(input.dataset.songIndex)));
+  return b77GetExportableLyricsSongs().filter(item => chosenIndexes.has(item.index));
+}
+async function b77ExportLrcZip(items, fileName = 'Glasstrack-letras.zip') {
+  if (!items.length) { showToast('No hay letras seleccionadas para exportar.', 'error'); return; }
+  if (typeof JSZip === 'undefined') { showToast('No se pudo cargar el motor ZIP. Recarga Glasstrack y vuelve a intentarlo.', 'error', 5000); return; }
+  try {
+    const zip = new JSZip();
+    const usedNames = new Set();
+    items.forEach(item => {
+      let name = item.fileName;
+      let suffix = 2;
+      while (usedNames.has(name.toLocaleLowerCase())) {
+        const dot = item.fileName.lastIndexOf('.');
+        name = `${item.fileName.slice(0, dot)} (${suffix++})${item.fileName.slice(dot)}`;
+      }
+      usedNames.add(name.toLocaleLowerCase());
+      zip.file(name, item.text);
+    });
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+    downloadFileBlob(blob, fileName);
+    if (b77ExportNote) b77ExportNote.textContent = `ZIP creado con ${items.length} archivo(s) .lrc.`;
+    showToast(`ZIP exportado: ${items.length} letra(s).`, 'success', 3000);
+  } catch (error) {
+    console.error('No se pudo generar el ZIP de letras:', error);
+    showToast('No se pudo crear el ZIP. No se cambiaron ni borraron las letras originales.', 'error', 5000);
+  }
+}
+async function b77ExportLrcIndividually(items) {
+  if (!items.length) { showToast('No hay letras seleccionadas para exportar.', 'error'); return; }
+  if (b77ExportNote) b77ExportNote.textContent = `Se iniciarán ${items.length} descargas. El navegador podría pedir permiso para varias descargas.`;
+  showToast(`Se iniciarán ${items.length} descargas individuales; permite las descargas múltiples si el navegador lo pregunta.`, 'info', 5000);
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index];
+    downloadFileBlob(new Blob([item.text], { type: 'text/plain;charset=utf-8' }), item.fileName);
+    if (index < items.length - 1) await new Promise(resolve => setTimeout(resolve, 180));
+  }
+}
+const b77CloseExportButton = document.getElementById('btn-close-studio-export');
+if (b77CloseExportButton) b77CloseExportButton.addEventListener('click', () => closeModal(b77ExportModal));
+if (b77ExportModal) b77ExportModal.addEventListener('click', event => { if (event.target === b77ExportModal) closeModal(b77ExportModal); });
+const b77ExportCurrentButton = document.getElementById('btn-export-current-lrc');
+if (b77ExportCurrentButton) b77ExportCurrentButton.addEventListener('click', b77ExportCurrentLrc);
+const b77ExportAllZipButton = document.getElementById('btn-export-all-lrc-zip');
+if (b77ExportAllZipButton) b77ExportAllZipButton.addEventListener('click', () => b77ExportLrcZip(b77GetExportableLyricsSongs(), 'Glasstrack-todas-las-letras.zip'));
+const b77ExportAllIndividualButton = document.getElementById('btn-export-all-lrc-individual');
+if (b77ExportAllIndividualButton) b77ExportAllIndividualButton.addEventListener('click', () => b77ExportLrcIndividually(b77GetExportableLyricsSongs()));
+const b77ExportSelectButton = document.getElementById('btn-export-select-songs');
+if (b77ExportSelectButton) b77ExportSelectButton.addEventListener('click', () => {
+  refreshB77ExportSongList();
+  b77ExportPanel?.classList.remove('hidden');
+  b77ExportPanel?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+});
+const b77ExportSelectAllButton = document.getElementById('btn-export-select-all-lrc');
+if (b77ExportSelectAllButton) b77ExportSelectAllButton.addEventListener('click', () => { b77ExportList?.querySelectorAll('.b77-export-song-check').forEach(input => { input.checked = true; }); updateB77ExportCount(); });
+const b77ExportDeselectAllButton = document.getElementById('btn-export-deselect-all-lrc');
+if (b77ExportDeselectAllButton) b77ExportDeselectAllButton.addEventListener('click', () => { b77ExportList?.querySelectorAll('.b77-export-song-check').forEach(input => { input.checked = false; }); updateB77ExportCount(); });
+const b77ExportSelectedZipButton = document.getElementById('btn-export-selected-lrc-zip');
+if (b77ExportSelectedZipButton) b77ExportSelectedZipButton.addEventListener('click', () => b77ExportLrcZip(b77SelectedExportItems(), 'Glasstrack-letras-seleccionadas.zip'));
+const b77ExportSelectedIndividualButton = document.getElementById('btn-export-selected-lrc-individual');
+if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEventListener('click', () => b77ExportLrcIndividually(b77SelectedExportItems()));
+
+
+/* ================================================================
+   GLASSTRACK PRO B87 · PROTECCIÓN DE DATOS
+   Reconexión de almacenamiento, restablecimiento real de preferencias y diagnóstico seguro.
+   Se reutilizan los elementos de audio y el analizador ya existentes.
+   ================================================================ */
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const ambientRoot = $('ambient-mode');
+  const ambientBackdrop = $('ambient-mode-backdrop');
+  const ambientCover = $('ambient-cover');
+  const ambientTitle = $('ambient-title');
+  const ambientArtist = $('ambient-artist');
+  const ambientLyricsCurrent = $('ambient-lyric-current');
+  const ambientLyricsNext = $('ambient-lyric-next');
+  const ambientCanvas = $('ambient-waveform');
+  const ambientProgress = $('ambient-progress');
+  const ambientCurrentTime = $('ambient-current-time');
+  const ambientDuration = $('ambient-duration');
+  const ambientPlay = $('btn-ambient-play');
+  const ambientMenuItem = $('top-mode-ambient');
+  const btnCloseAmbient = $('btn-close-ambient');
+  const smartSurfaceToggle = toggleWindowSurfaceSmart || $('toggle-window-surface-smart');
+  const ambientMotionSelect = $('select-ambient-motion');
+  const ambientMotionIntensity = $('input-ambient-motion-intensity');
+  const ambientMotionIntensityValue = $('ambient-motion-intensity-value');
+  const ambientMotionControls = $('ambient-mode-custom-controls');
+  if (!ambientRoot) return;
+
+  const AMBIENT_MOTION_KEY = 'glasstrack_ambient_motion_v1';
+  const AMBIENT_MOTION_INTENSITY_KEY = 'glasstrack_ambient_motion_intensity_v1';
+  const SMART_SURFACE_KEY = 'glasstrack_window_surface_smart_v1';
+  let ambientOpen = false;
+  let ambientRaf = 0;
+  let lastAmbientTrack = null;
+  let lastAmbientLines = [];
+  let lastLyricIndex = -2;
+  let ambientFrequencyAnalyser = null;
+  let ambientFrequencyBuffer = null;
+  const paletteCache = new Map();
+  const palettePending = new Map();
+  let paletteUpdateGeneration = 0;
+  const ambientTrackAudio = () => (typeof activeAudio !== 'undefined' && activeAudio) || audio1 || audio2;
+  const formatAmbientTime = seconds => {
+    const n = Math.max(0, Math.floor(Number(seconds) || 0));
+    return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+  };
+  const hex = n => `#${Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0')}`;
+  const normalizeHex = color => /^#[0-9a-f]{6}$/i.test(String(color || '')) ? String(color) : '#252a38';
+  const fallbackPalette = () => ({ primary: normalizeHex(localStorage.getItem('glasstrackAccentColor') || '#8b7dff'), secondary: '#283247' });
+  const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+
+  function syncManualWindowSurfaceControls() {
+    const smart = !!smartSurfaceToggle?.checked;
+    if (inputWindowSurfaceColor) inputWindowSurfaceColor.disabled = smart;
+    const colorControl = inputWindowSurfaceColor?.closest('.gt-window-color-control');
+    colorControl?.classList.toggle('is-smart-locked', smart);
+    if (colorControl) colorControl.setAttribute('aria-disabled', smart ? 'true' : 'false');
+    document.body.classList.toggle('gt-window-surface-smart', smart);
+    document.body.classList.toggle('gt-window-surface-customized', smart || Number(inputWindowSurfaceStrength?.value || 0) > 0);
+    if (smartSurfaceToggle) smartSurfaceToggle.setAttribute('aria-checked', String(smartSurfaceToggle.checked));
+  }
+
+  function rgbToHex(r, g, b) { return `#${[r,g,b].map(hexPart => Math.max(0, Math.min(255, Math.round(hexPart))).toString(16).padStart(2,'0')).join('')}`; }
+  function sampleCoverPalette(src) {
+    const source = String(src || '');
+    if (!source) return Promise.resolve(fallbackPalette());
+    if (paletteCache.has(source)) return Promise.resolve(paletteCache.get(source));
+    if (palettePending.has(source)) return palettePending.get(source);
+    const pending = new Promise(resolve => {
+      const finish = value => {
+        const safe = value || fallbackPalette();
+        paletteCache.set(source, safe);
+        palettePending.delete(source);
+        while (paletteCache.size > 8) paletteCache.delete(paletteCache.keys().next().value);
+        resolve(safe);
+      };
+      const image = new Image();
+      image.decoding = 'async';
+      if (!source.startsWith('data:') && !source.startsWith('blob:')) image.crossOrigin = 'anonymous';
+      image.onload = () => {
+        try {
+          const canvas = document.createElement('canvas'); canvas.width = 24; canvas.height = 24;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (!ctx) return finish(null);
+          ctx.drawImage(image, 0, 0, 24, 24);
+          const data = ctx.getImageData(0, 0, 24, 24).data;
+          let r=0,g=0,b=0,count=0;
+          const buckets = new Map();
+          for (let i=0;i<data.length;i+=4) {
+            const a=data[i+3], rr=data[i], gg=data[i+1], bb=data[i+2];
+            const mx=Math.max(rr,gg,bb), mn=Math.min(rr,gg,bb);
+            if (a<100 || mx<18 || (mx>248 && mx-mn<10)) continue;
+            r+=rr; g+=gg; b+=bb; count++;
+            // Agrupar en cubos RGB pequeños para escoger colores presentes en la portada,
+            // en lugar de fabricar dos tonos casi idénticos a partir de un único promedio.
+            const key=`${rr>>4},${gg>>4},${bb>>4}`;
+            let bucket=buckets.get(key);
+            if (!bucket) { bucket={r:0,g:0,b:0,count:0}; buckets.set(key,bucket); }
+            bucket.r+=rr; bucket.g+=gg; bucket.b+=bb; bucket.count++;
+          }
+          if (!count) return finish(null);
+          const clusters=[...buckets.values()].sort((a,b)=>b.count-a.count);
+          const dominant=clusters[0];
+          const pr=dominant.r/dominant.count, pg=dominant.g/dominant.count, pb=dominant.b/dominant.count;
+          const primary = rgbToHex(pr,pg,pb);
+          const minimumCluster=Math.max(3, Math.floor(dominant.count*.07));
+          const contrastCandidates=clusters.filter(c=>c.count>=minimumCluster).map(c=>{
+            const cr=c.r/c.count, cg=c.g/c.count, cb=c.b/c.count;
+            const distance=Math.sqrt((cr-pr)**2+(cg-pg)**2+(cb-pb)**2);
+            return {c, cr, cg, cb, distance, score:c.count*Math.min(1.8, distance/72)};
+          }).filter(c=>c.distance>=36).sort((a,b)=>b.score-a.score);
+          const second=contrastCandidates[0];
+          const secondary=second
+            ? rgbToHex(second.cr,second.cg,second.cb)
+            : rgbToHex((pr*.48)+18,(pg*.5)+20,(pb*.58)+32);
+          finish({ primary, secondary });
+        } catch (_) { finish(null); }
+      };
+      image.onerror = () => finish(null);
+      image.src = source;
+    });
+    palettePending.set(source, pending);
+    return pending;
+  }
+
+  async function updateCoverDerivedColors(songOrCover) {
+    const src = typeof songOrCover === 'string' ? songOrCover : (songOrCover?.cover || cover?.src || '');
+    const requestGeneration = ++paletteUpdateGeneration;
+    const palette = await sampleCoverPalette(src);
+    if (requestGeneration !== paletteUpdateGeneration) return;
+    document.documentElement.style.setProperty('--ambient-accent', palette.primary);
+    document.documentElement.style.setProperty('--ambient-accent-secondary', palette.secondary);
+    if (!smartSurfaceToggle?.checked) return;
+    const manualStrength = Number(inputWindowSurfaceStrength?.value || 25);
+    if (typeof applyWindowSurfaceTheme === 'function') applyWindowSurfaceTheme(palette.primary, manualStrength, false);
+    else document.documentElement.style.setProperty('--gt-window-surface-color', palette.primary);
+    document.documentElement.style.setProperty('--gt-window-surface-secondary', palette.secondary);
+    syncManualWindowSurfaceControls();
+  }
+
+  async function updateSmartWindowSurface(songOrCover) {
+    return updateCoverDerivedColors(songOrCover);
+  }
+
+  function currentTrack() {
+    if (Array.isArray(songList) && Number.isInteger(currentIndex) && songList[currentIndex]) return songList[currentIndex];
+    return null;
+  }
+
+  function readLyricsLines(song) {
+    if (!song) return [];
+    if (Array.isArray(song.lrcLines) && song.lrcLines.length) {
+      return song.lrcLines.map(line => ({ time: Number.isFinite(Number(line?.time)) ? Number(line.time) : null, text: String(line?.text ?? '').trim() })).filter(line => line.text);
+    }
+    const raw = String(song.lyrics || '').trim();
+    if (!raw || raw === 'No hay letra cargada.') return [];
+    if (typeof parseLrcText === 'function' && /\[\d{1,2}:\d{2}[.:]\d{2,3}\]/m.test(raw)) {
+      try { return parseLrcText(raw).map(line => ({ time: Number.isFinite(Number(line?.time)) ? Number(line.time) : null, text: String(line?.text ?? '').trim() })).filter(line => line.text); } catch (_) {}
+    }
+    return raw.split(/\r?\n/).map(text => ({ time: null, text: text.trim() })).filter(line => line.text);
+  }
+
+  function syncAmbientTrack(song = currentTrack()) {
+    if (!song) {
+      lastAmbientTrack = null;
+      lastAmbientLines = [];
+      lastLyricIndex = -2;
+      if (ambientTitle) ambientTitle.textContent = 'Sin canción seleccionada';
+      if (ambientArtist) ambientArtist.textContent = 'Añade o selecciona una canción para comenzar.';
+      if (ambientCover) ambientCover.removeAttribute('src');
+      if (ambientBackdrop) ambientBackdrop.style.setProperty('--ambient-bg-image', 'none');
+      if (ambientLyricsCurrent) ambientLyricsCurrent.textContent = 'Las letras sincronizadas aparecerán aquí cuando estén disponibles.';
+      if (ambientLyricsNext) ambientLyricsNext.textContent = '';
+      return;
+    }
+    lastAmbientTrack = song;
+    lastAmbientLines = readLyricsLines(song);
+    if (ambientTitle) ambientTitle.textContent = song.title || 'Sin título';
+    if (ambientArtist) ambientArtist.textContent = song.artist || 'Artista desconocido';
+    const src = String(song.cover || '');
+    if (ambientCover && src && ambientCover.src !== src) ambientCover.src = src;
+    if (ambientBackdrop) ambientBackdrop.style.setProperty('--ambient-bg-image', src ? `url(${JSON.stringify(src)})` : 'none');
+    const lines = lastAmbientTrack === song ? lastAmbientLines : readLyricsLines(song);
+    const hasTimedLines = lines.some(line => Number.isFinite(line.time) && line.time >= 0);
+    if (ambientLyricsCurrent) ambientLyricsCurrent.textContent = !lines.length
+      ? 'Esta canción no tiene letras asociadas. La visualización seguirá funcionando.'
+      : (hasTimedLines ? 'Las letras seguirán la posición de la canción.' : 'Hay texto de letra, pero no marcas de tiempo para sincronizarlo.');
+    if (ambientLyricsNext) ambientLyricsNext.textContent = '';
+    lastLyricIndex = -2;
+    updateCoverDerivedColors(src);
+    syncAmbientPlaybackUi();
+  }
+
+  function getAmbientLineIndex(lines, time, duration) {
+    const timed = lines.some(line => Number.isFinite(line.time));
+    if (timed) {
+      let found = -1;
+      for (let i=0;i<lines.length;i++) if (Number.isFinite(lines[i].time) && lines[i].time <= time) found = i; else if (Number.isFinite(lines[i].time) && lines[i].time > time) break;
+      return found;
+    }
+    // No fingir sincronización de letras sin marcas de tiempo reales.
+    return -1;
+  }
+
+  function syncAmbientLyrics() {
+    const song = currentTrack();
+    if (!song) return;
+    const audio = ambientTrackAudio();
+    // El parser de LRC no debe ejecutarse 25 veces por segundo dentro del visualizador.
+    const lines = lastAmbientTrack === song ? lastAmbientLines : readLyricsLines(song);
+    if (!lines.length) {
+      if (ambientLyricsCurrent && !ambientLyricsCurrent.textContent.includes('no tiene letras')) ambientLyricsCurrent.textContent = 'Esta canción no tiene letras asociadas. La visualización seguirá funcionando.';
+      if (ambientLyricsNext) ambientLyricsNext.textContent = '';
+      return;
+    }
+    const hasTimedLines = lines.some(line => Number.isFinite(line.time) && line.time >= 0);
+    if (!hasTimedLines) {
+      if (ambientLyricsCurrent) ambientLyricsCurrent.textContent = 'Hay texto de letra, pero no marcas de tiempo para sincronizarlo.';
+      if (ambientLyricsNext) ambientLyricsNext.textContent = '';
+      return;
+    }
+    const index = getAmbientLineIndex(lines, Number(audio?.currentTime || 0), Number(audio?.duration || 0));
+    if (index === lastLyricIndex) return;
+    lastLyricIndex = index;
+    if (ambientLyricsCurrent) ambientLyricsCurrent.textContent = index >= 0 ? lines[index].text : 'La letra sincronizada aparecerá aquí.';
+    if (ambientLyricsNext) ambientLyricsNext.textContent = lines[index + 1]?.text || '';
+  }
+
+  function syncAmbientPlaybackUi() {
+    const audio = ambientTrackAudio();
+    if (!audio) return;
+    const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+    const currentLabel = formatAmbientTime(audio.currentTime);
+    const durationLabel = formatAmbientTime(duration);
+    if (ambientCurrentTime && ambientCurrentTime.textContent !== currentLabel) ambientCurrentTime.textContent = currentLabel;
+    if (ambientDuration && ambientDuration.textContent !== durationLabel) ambientDuration.textContent = durationLabel;
+    if (ambientProgress && !ambientProgress.matches(':active')) ambientProgress.value = String(duration > 0 ? Math.round((audio.currentTime / duration) * 1000) : 0);
+    if (ambientPlay) {
+      ambientPlay.innerHTML = audio.paused
+        ? '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></svg>'
+        : '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z" fill="currentColor"/></svg>';
+      ambientPlay.setAttribute('aria-label', audio.paused ? 'Reproducir' : 'Pausar');
+      ambientPlay.title = audio.paused ? 'Reproducir' : 'Pausar';
+    }
+  }
+
+  let ambientLastFrame = 0;
+  function drawAmbientWave(timestamp) {
+    if (!ambientOpen || !ambientCanvas) { ambientRaf = 0; return; }
+    ambientRaf = requestAnimationFrame(drawAmbientWave);
+    if (timestamp - ambientLastFrame < 40) return; // Máximo aproximado de 25 FPS para móviles.
+    ambientLastFrame = timestamp;
+    const rect = ambientCanvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const w = Math.max(1, Math.floor(rect.width * dpr));
+    const h = Math.max(1, Math.floor(rect.height * dpr));
+    if (ambientCanvas.width !== w || ambientCanvas.height !== h) { ambientCanvas.width = w; ambientCanvas.height = h; }
+    const ctx = ambientCanvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0,0,w,h);
+    const audio = ambientTrackAudio();
+    let frequency = null;
+    try {
+      const analyser = typeof concludorAnalyser !== 'undefined' ? concludorAnalyser : null;
+      if (analyser && typeof analyser.getByteFrequencyData === 'function') {
+        if (ambientFrequencyAnalyser !== analyser || !ambientFrequencyBuffer || ambientFrequencyBuffer.length !== analyser.frequencyBinCount) {
+          ambientFrequencyAnalyser = analyser;
+          ambientFrequencyBuffer = new Uint8Array(analyser.frequencyBinCount);
+        }
+        analyser.getByteFrequencyData(ambientFrequencyBuffer);
+        frequency = ambientFrequencyBuffer;
+      }
+    } catch (_) { frequency = null; }
+    const count = 36;
+    const gap = Math.max(2*dpr, w*0.004);
+    const barWidth = Math.max(2*dpr, (w-gap*(count-1))/count);
+    const centerY = h*0.53;
+    const primary = getComputedStyle(document.documentElement).getPropertyValue('--ambient-accent').trim() || getComputedStyle(document.documentElement).getPropertyValue('--primary-color').trim() || '#8b7dff';
+    ctx.fillStyle = primary;
+    for (let i=0;i<count;i++) {
+      let energy;
+      if (frequency?.length) energy = frequency[Math.floor(i/count * frequency.length)] / 255;
+      else energy = audio && !audio.paused ? (0.11 + (Math.sin(timestamp*0.0023 + i*0.55)+1)*0.06) : 0.035;
+      const taper = Math.sin(Math.PI * (i+0.5)/count) * 0.72 + 0.28;
+      const barH = Math.max(2*dpr, (h*0.32*energy*taper) + 2*dpr);
+      const x = i*(barWidth+gap);
+      ctx.globalAlpha = 0.36 + Math.min(0.5, energy*0.7);
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(x, centerY-barH/2, barWidth, barH, barWidth/2);
+      else ctx.rect(x, centerY-barH/2, barWidth, barH);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    syncAmbientPlaybackUi();
+    syncAmbientLyrics();
+  }
+
+  const AMBIENT_MOTION_MODES = new Set(['none', 'rotate', 'breathe', 'pulse', 'drift']);
+  function applyAmbientMotionSettings(persist = false) {
+    let mode = AMBIENT_MOTION_MODES.has(ambientMotionSelect?.value) ? ambientMotionSelect.value : 'none';
+    const rawIntensity = Number(ambientMotionIntensity?.value ?? 35);
+    const intensity = Number.isFinite(rawIntensity) ? Math.max(0, Math.min(100, rawIntensity)) : 35;
+    // Movimiento perceptible por defecto sin obligar a una rotación rápida que aumente la carga.
+    const duration = Math.max(18, 36 - intensity * 0.16);
+    const scale = 1.02 + intensity * 0.0007;
+    const opacity = 0.70 + intensity * 0.0025;
+    ambientRoot.classList.remove('ambient-motion-none', 'ambient-motion-rotate', 'ambient-motion-breathe', 'ambient-motion-pulse', 'ambient-motion-drift');
+    ambientRoot.classList.add(`ambient-motion-${mode}`);
+    ambientRoot.style.setProperty('--ambient-motion-duration', `${duration.toFixed(1)}s`);
+    ambientRoot.style.setProperty('--ambient-motion-scale', scale.toFixed(3));
+    ambientRoot.style.setProperty('--ambient-motion-opacity', Math.min(0.96, opacity).toFixed(2));
+    if (ambientMotionSelect) ambientMotionSelect.value = mode;
+    if (ambientMotionIntensity) ambientMotionIntensity.value = String(intensity);
+    if (ambientMotionIntensityValue) ambientMotionIntensityValue.textContent = `${Math.round(intensity)}%`;
+    if (ambientMotionControls) ambientMotionControls.classList.remove('ambient-motion-unavailable');
+    if (ambientMotionSelect) ambientMotionSelect.disabled = false;
+    if (ambientMotionIntensity) ambientMotionIntensity.disabled = false;
+    if (persist) {
+      try {
+        localStorage.setItem(AMBIENT_MOTION_KEY, mode);
+        localStorage.setItem(AMBIENT_MOTION_INTENSITY_KEY, String(intensity));
+      } catch (_) {}
+    }
+  }
+  (function restoreAmbientMotionSettings() {
+    try {
+      const savedMode = localStorage.getItem(AMBIENT_MOTION_KEY);
+      const savedIntensity = localStorage.getItem(AMBIENT_MOTION_INTENSITY_KEY);
+      // Una preferencia previamente elegida se respeta; en instalaciones nuevas se usa un drift suave.
+      if (ambientMotionSelect) ambientMotionSelect.value = AMBIENT_MOTION_MODES.has(savedMode) ? savedMode : 'drift';
+      if (ambientMotionIntensity && savedIntensity !== null && Number.isFinite(Number(savedIntensity))) ambientMotionIntensity.value = String(Math.max(0, Math.min(100, Number(savedIntensity))));
+    } catch (_) {}
+    applyAmbientMotionSettings(false);
+  })();
+  ambientMotionSelect?.addEventListener('change', () => applyAmbientMotionSettings(true));
+  ambientMotionIntensity?.addEventListener('input', () => applyAmbientMotionSettings(true));
+
+  function openAmbientMode() {
+    // Ambiente adaptativo es una experiencia independiente: no requiere un interruptor duplicado.
+    ambientOpen = true;
+    ambientRoot.classList.add('is-open');
+    ambientRoot.setAttribute('aria-hidden','false');
+    document.body.classList.add('ambient-mode-open');
+    syncAmbientTrack(currentTrack());
+    if (!ambientRaf) ambientRaf = requestAnimationFrame(drawAmbientWave);
+    $('top-experiences-menu')?.classList.add('hidden');
+    $('btn-top-experiences')?.setAttribute('aria-expanded','false');
+    ambientRoot.focus({ preventScroll: true });
+  }
+
+  function closeAmbientMode() {
+    ambientOpen = false;
+    ambientRoot.classList.remove('is-open');
+    ambientRoot.setAttribute('aria-hidden','true');
+    document.body.classList.remove('ambient-mode-open');
+    if (ambientRaf) cancelAnimationFrame(ambientRaf);
+    ambientRaf = 0;
+  }
+
+  if (ambientMenuItem) {
+    ambientMenuItem.removeAttribute('aria-pressed');
+    ambientMenuItem.addEventListener('click', openAmbientMode);
+  }
+  if (btnCloseAmbient) btnCloseAmbient.addEventListener('click', closeAmbientMode);
+  ambientRoot.addEventListener('click', event => { if (event.target === ambientRoot) closeAmbientMode(); });
+  window.addEventListener('keydown', event => { if (event.key === 'Escape' && ambientOpen) closeAmbientMode(); });
+  if (ambientPlay) ambientPlay.addEventListener('click', () => { if (playBtn) playBtn.click(); });
+  $('btn-ambient-prev')?.addEventListener('click', () => navigatePlayableTrack(-1, { shouldPlay: true, notifyIfEmpty: true }));
+  $('btn-ambient-next')?.addEventListener('click', () => navigatePlayableTrack(1, { shouldPlay: true, notifyIfEmpty: true }));
+  if (ambientProgress) ambientProgress.addEventListener('input', () => {
+    const audio = ambientTrackAudio();
+    if (audio && Number.isFinite(audio.duration) && audio.duration > 0) audio.currentTime = (Number(ambientProgress.value)/1000)*audio.duration;
+    syncAmbientPlaybackUi();
+  });
+
+  [audio1, audio2].filter(Boolean).forEach(audio => {
+    ['play','pause','timeupdate','seeked','loadedmetadata','durationchange','ended'].forEach(eventName => audio.addEventListener(eventName, () => {
+      if (!ambientOpen) return;
+      syncAmbientPlaybackUi();
+      if (eventName === 'timeupdate' || eventName === 'seeked') syncAmbientLyrics();
+    }));
+  });
+  document.addEventListener('glasstrack:track-loaded', event => {
+    const song = event.detail?.song || currentTrack();
+    if (ambientOpen) syncAmbientTrack(song);
+    // El color inteligente del entorno funciona aunque el modo Ambiente esté cerrado.
+    updateCoverDerivedColors(song?.cover || cover?.src || '');
+  });
+  document.addEventListener('glasstrack:track-added', event => {
+    if (ambientOpen && event.detail?.song) syncAmbientTrack(currentTrack() || event.detail.song);
+  });
+  document.addEventListener('glasstrack:song-updated', event => {
+    const updated = event.detail?.song;
+    const current = currentTrack();
+    if (updated && current && String(updated.id) === String(current.id)) {
+      if (ambientOpen) syncAmbientTrack(current);
+      updateCoverDerivedColors(current.cover || cover?.src || '');
+    }
+  });
+  document.addEventListener('glasstrack:profile-switched', () => { if (ambientOpen) syncAmbientTrack(currentTrack()); });
+
+  // El color inteligente para ventanas es independiente del color dinámico de los controles.
+  if (smartSurfaceToggle) {
+    smartSurfaceToggle.checked = localStorage.getItem(SMART_SURFACE_KEY) === 'true';
+    smartSurfaceToggle.addEventListener('change', () => {
+      localStorage.setItem(SMART_SURFACE_KEY, smartSurfaceToggle.checked ? 'true' : 'false');
+      syncManualWindowSurfaceControls();
+      if (smartSurfaceToggle.checked) updateSmartWindowSurface(currentTrack()?.cover || cover?.src || '');
+      else {
+        const manualColor = normalizeHex(localStorage.getItem('glasstrackWindowSurfaceColor') || '#252a38');
+        const manualStrength = Number(localStorage.getItem('glasstrackWindowSurfaceStrength') || inputWindowSurfaceStrength?.value || 25);
+        if (typeof applyWindowSurfaceTheme === 'function') applyWindowSurfaceTheme(manualColor, manualStrength, false);
+        document.documentElement.style.removeProperty('--gt-window-surface-secondary');
+        syncManualWindowSurfaceControls();
+      }
+    });
+    syncManualWindowSurfaceControls();
+    if (smartSurfaceToggle.checked) updateSmartWindowSurface(currentTrack()?.cover || cover?.src || '');
+  }
+  // A strength change should only alter the translucent tint, also while the intelligent palette is active.
+  [inputWindowSurfaceColor, inputWindowSurfaceStrength].filter(Boolean).forEach(control => control.addEventListener('input', () => {
+    if (smartSurfaceToggle?.checked) updateSmartWindowSurface(currentTrack()?.cover || cover?.src || '');
+  }));
+
+  async function refreshAppInfoDiagnostics() {
+    const set = (id, value) => { const node = $(id); if (node) node.textContent = value; };
+    set('app-info-total-songs', 'Consultando…');
+    set('app-info-profile-songs', 'Consultando…');
+    set('app-info-orphaned-songs', 'Consultando…');
+    set('app-info-library-status', 'Consultando…');
+    set('app-info-backup-status', 'No confirmado');
+    try {
+      if (!db || !db.objectStoreNames.contains('songs')) throw new Error('Almacenamiento no disponible');
+      const allSongs = await new Promise((resolve, reject) => {
+        const tx = db.transaction(['songs'], 'readonly');
+        const request = tx.objectStore('songs').getAll();
+        request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result : []);
+        request.onerror = () => reject(request.error || new Error('No se pudo leer songs'));
+        tx.onerror = () => reject(tx.error || new Error('Lectura cancelada'));
+      });
+      set('app-info-total-songs', String(allSongs.length));
+      const profileRecords = await readAllSongProfilesFromDatabase();
+      set('app-info-profile-songs', String(profileRecords.length));
+      const accounts = readStoredAccountsState().accounts || [];
+      const validAccountIds = new Set(accounts.map(account => String(account.id)));
+      const orphaned = profileRecords.filter(record => {
+        const owner = String(record.accountId || GLASSTRACK_GUEST_ID);
+        return owner !== GLASSTRACK_GUEST_ID && !validAccountIds.has(owner) && !record.archived;
+      }).length;
+      set('app-info-orphaned-songs', String(orphaned));
+      set('app-info-library-status', 'Lectura completada');
+      const backupKeys = ['glasstrack_auto_backup_last_success_v1','glasstrackAutoBackupLastAt','glasstrack_last_backup_at','glasstrackBackupLastSuccess'];
+      const backupRaw = backupKeys.map(key => localStorage.getItem(key)).find(Boolean);
+      if (backupRaw) {
+        const stamp = Number(backupRaw);
+        set('app-info-backup-status', Number.isFinite(stamp) && stamp > 0 ? `Último registro: ${new Date(stamp).toLocaleString()}` : 'Hay un registro guardado');
+      } else set('app-info-backup-status', 'No hay fecha de respaldo verificable');
+    } catch (_) {
+      set('app-info-total-songs', 'No disponible');
+      set('app-info-profile-songs', 'No disponible');
+      set('app-info-orphaned-songs', 'No disponible');
+      set('app-info-library-status', 'No se pudo verificar; no se modificaron datos');
+      set('app-info-backup-status', 'No se pudo verificar');
+    }
+  }
+  if (btnAppInfo) btnAppInfo.addEventListener('click', () => { refreshAppInfoDiagnostics(); });
+  if (modalAppInfo) modalAppInfo.addEventListener('click', event => { if (event.target === modalAppInfo) return; });
+
+  // Primer render de la tarjeta si ya hay una canción activa al terminar de cargar el script.
+  syncAmbientTrack(currentTrack());
+  syncManualWindowSurfaceControls();
+})();
+
+/* =========================================================
+   GLASSTRACK PRO B88 — Editor de distribución del reproductor
+   Preferencias aisladas: no lee ni modifica datos de canciones, perfiles o fondos.
+   ========================================================= */
+(() => {
+  'use strict';
+  const root = document.getElementById('app-layout');
+  const editor = document.getElementById('gt-layout-editor');
+  const body = document.body;
+  if (!root || !editor) return;
+
+  const STORAGE_CONFIG = { desktop: 'glasstrackB88LayoutDesktop', mobile: 'glasstrackB88LayoutMobile' };
+  const STORAGE_DESIGNS = { desktop: 'glasstrackB88LayoutsDesktop', mobile: 'glasstrackB88LayoutsMobile' };
+  const controls = {
+    playerPosition: document.getElementById('gt-layout-player-position'),
+    libraryPosition: document.getElementById('gt-layout-library-position'),
+    playerWidth: document.getElementById('gt-layout-player-width'),
+    playerHeight: document.getElementById('gt-layout-player-height'),
+    libraryWidth: document.getElementById('gt-layout-library-width'),
+    libraryHeight: document.getElementById('gt-layout-library-height'),
+    gap: document.getElementById('gt-layout-gap'),
+    marginX: document.getElementById('gt-layout-margin-x'),
+    marginY: document.getElementById('gt-layout-margin-y'),
+    showPlayer: document.getElementById('gt-layout-show-player'),
+    showLibrary: document.getElementById('gt-layout-show-library')
+  };
+  const labels = {
+    playerWidth: document.getElementById('gt-layout-player-width-value'),
+    playerHeight: document.getElementById('gt-layout-player-height-value'),
+    libraryWidth: document.getElementById('gt-layout-library-width-value'),
+    libraryHeight: document.getElementById('gt-layout-library-height-value'),
+    gap: document.getElementById('gt-layout-gap-value'),
+    marginX: document.getElementById('gt-layout-margin-x-value'),
+    marginY: document.getElementById('gt-layout-margin-y-value')
+  };
+  const status = document.getElementById('gt-layout-status');
+  const deviceButtons = [...editor.querySelectorAll('[data-layout-device]')];
+  const listNode = document.getElementById('gt-layout-saved-list');
+  const countNode = document.getElementById('gt-layout-count');
+  const nameInput = document.getElementById('gt-layout-name');
+  const applyButton = document.getElementById('gt-layout-apply');
+  const discardButton = document.getElementById('gt-layout-discard');
+  const restoreButton = document.getElementById('gt-layout-restore');
+  const saveDesignButton = document.getElementById('gt-layout-save-design');
+  const validPlayerPositions = ['left', 'right', 'center', 'top', 'bottom', 'dock'];
+  const validLibraryPositions = ['left', 'right', 'center', 'bottom'];
+  const clamp = (value, min, max, fallback) => {
+    const number = Number(value);
+    return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
+  };
+  const defaults = device => device === 'mobile' ? ({
+    playerPosition: 'bottom', libraryPosition: 'center', playerWidth: 340, playerHeight: 68,
+    libraryWidth: 390, libraryHeight: 650, gap: 12, marginX: 0, marginY: 0, showPlayer: true, showLibrary: true
+  }) : ({
+    playerPosition: 'left', libraryPosition: 'right', playerWidth: 360, playerHeight: 520,
+    libraryWidth: 650, libraryHeight: 480, gap: 20, marginX: 0, marginY: 0, showPlayer: true, showLibrary: true
+  });
+  const sanitizeConfig = (raw, device) => {
+    const d = defaults(device);
+    const data = raw && typeof raw === 'object' ? raw : {};
+    return {
+      playerPosition: (device === 'mobile' ? ['top', 'bottom'] : validPlayerPositions).includes(data.playerPosition) ? data.playerPosition : d.playerPosition,
+      libraryPosition: validLibraryPositions.includes(data.libraryPosition) ? data.libraryPosition : d.libraryPosition,
+      playerWidth: device === 'mobile' ? clamp(data.playerWidth, 280, 600, d.playerWidth) : (data.playerPosition === 'dock' ? clamp(data.playerWidth, 600, 1800, 1400) : clamp(data.playerWidth, 280, 600, d.playerWidth)),
+      playerHeight: device === 'mobile' ? clamp(data.playerHeight, 60, 100, d.playerHeight) : (data.playerPosition === 'dock' ? clamp(data.playerHeight, 76, 140, 96) : clamp(data.playerHeight, 440, 900, d.playerHeight)),
+      libraryWidth: clamp(data.libraryWidth, 360, 1100, d.libraryWidth),
+      libraryHeight: clamp(data.libraryHeight, 320, 900, d.libraryHeight),
+      gap: clamp(data.gap, 8, 40, d.gap),
+      marginX: clamp(data.marginX, 0, 80, d.marginX),
+      marginY: clamp(data.marginY, 0, 80, d.marginY),
+      showPlayer: typeof data.showPlayer === 'boolean' ? data.showPlayer : true,
+      showLibrary: typeof data.showLibrary === 'boolean' ? data.showLibrary : true
+    };
+  };
+  const readJSON = (key, fallback) => {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (error) {
+      console.warn('B88: no se pudo leer una preferencia visual:', error);
+      return fallback;
+    }
+  };
+  const readLayouts = device => {
+    const raw = readJSON(STORAGE_DESIGNS[device], []);
+    if (!Array.isArray(raw)) return [];
+    return raw.slice(0, 20).filter(item => item && typeof item === 'object' && typeof item.id === 'string')
+      .map(item => ({
+        id: item.id.slice(0, 80), name: String(item.name || 'Diseño sin nombre').slice(0, 36),
+        config: sanitizeConfig(item.config, device), favorite: !!item.favorite, updatedAt: Number(item.updatedAt) || Date.now()
+      }));
+  };
+  const savedConfigs = {
+    desktop: sanitizeConfig(readJSON(STORAGE_CONFIG.desktop, defaults('desktop')), 'desktop'),
+    mobile: sanitizeConfig(readJSON(STORAGE_CONFIG.mobile, defaults('mobile')), 'mobile')
+  };
+  const drafts = {
+    desktop: { ...savedConfigs.desktop },
+    mobile: { ...savedConfigs.mobile }
+  };
+  let currentDevice = (body.classList.contains('mobile-layout') || document.getElementById('toggle-mobile-layout')?.checked) ? 'mobile' : 'desktop';
+  const layouts = { desktop: readLayouts('desktop'), mobile: readLayouts('mobile') };
+
+  function setStatus(message, state = 'normal') {
+    if (!status) return;
+    status.textContent = message;
+    status.dataset.state = state;
+  }
+  function syncControls(config = drafts[currentDevice]) {
+    const dockMode = currentDevice === 'desktop' && config.playerPosition === 'dock';
+    const playerWidthControl = controls.playerWidth;
+    const playerHeightControl = controls.playerHeight;
+    if (playerWidthControl) {
+      playerWidthControl.min = dockMode ? '600' : '280';
+      playerWidthControl.max = dockMode ? '1800' : '600';
+      playerWidthControl.step = dockMode ? '20' : '10';
+    }
+    if (playerHeightControl) {
+      playerHeightControl.min = currentDevice === 'mobile' ? '60' : dockMode ? '76' : '440';
+      playerHeightControl.max = currentDevice === 'mobile' ? '100' : dockMode ? '140' : '900';
+      playerHeightControl.step = currentDevice === 'mobile' || dockMode ? '2' : '10';
+    }
+    const playerPositionLabel = document.getElementById('gt-layout-player-position-label');
+    const libraryPositionLabel = document.getElementById('gt-layout-library-position-label');
+    const playerWidthLabel = document.getElementById('gt-layout-player-width-label');
+    const playerHeightLabel = document.getElementById('gt-layout-player-height-label');
+    if (playerPositionLabel) playerPositionLabel.textContent = currentDevice === 'mobile' ? 'Posición del mini reproductor' : 'Posición del reproductor';
+    if (libraryPositionLabel) libraryPositionLabel.textContent = currentDevice === 'mobile' ? 'Alineación de la biblioteca' : 'Posición de la biblioteca';
+    if (playerWidthLabel && labels.playerWidth) playerWidthLabel.childNodes[0].textContent = currentDevice === 'mobile' ? 'Ancho del mini reproductor ' : dockMode ? 'Ancho máximo de la barra ' : 'Ancho del reproductor ';
+    if (playerHeightLabel && labels.playerHeight) playerHeightLabel.childNodes[0].textContent = currentDevice === 'mobile' ? 'Alto del mini reproductor ' : dockMode ? 'Alto de la barra inferior ' : 'Tamaño mínimo del reproductor ';
+    if (controls.playerPosition) [...controls.playerPosition.options].forEach(option => { option.disabled = currentDevice === 'mobile' && !['top', 'bottom'].includes(option.value); });
+    editor.querySelectorAll('[data-layout-preset="dock"]').forEach(button => { button.disabled = currentDevice === 'mobile'; button.setAttribute('aria-disabled', String(currentDevice === 'mobile')); });
+    Object.entries(controls).forEach(([key, node]) => { if (node) node.value = String(config[key]); });
+    Object.entries(controls).forEach(([key, node]) => {
+      if (node && node.type === 'checkbox') node.checked = !!config[key];
+    });
+    if (labels.playerWidth) labels.playerWidth.textContent = `${config.playerWidth} px`;
+    if (labels.playerHeight) labels.playerHeight.textContent = `${config.playerHeight} px`;
+    if (labels.libraryWidth) labels.libraryWidth.textContent = `${config.libraryWidth} px`;
+    if (labels.libraryHeight) labels.libraryHeight.textContent = `${config.libraryHeight} px`;
+    if (labels.gap) labels.gap.textContent = `${config.gap} px`;
+    if (labels.marginX) labels.marginX.textContent = `${config.marginX} px`;
+    if (labels.marginY) labels.marginY.textContent = `${config.marginY} px`;
+    renderPreview(config, currentDevice);
+    deviceButtons.forEach(button => {
+      const selected = button.dataset.layoutDevice === currentDevice;
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    });
+  }
+  function readControls() {
+    const result = {};
+    Object.entries(controls).forEach(([key, node]) => {
+      if (!node) return;
+      result[key] = node.type === 'checkbox' ? node.checked : node.type === 'range' ? Number(node.value) : node.value;
+    });
+    return sanitizeConfig(result, currentDevice);
+  }
+  function isBaseLayout(config, device) {
+    const base = defaults(device);
+    return Object.keys(base).every(key => config[key] === base[key]);
+  }
+  function setVariables(target, config) {
+    target.style.setProperty('--gt-player-width', `${config.playerWidth}px`);
+    target.style.setProperty('--gt-player-height', `${config.playerHeight}px`);
+    target.style.setProperty('--gt-library-width', `${config.libraryWidth}px`);
+    target.style.setProperty('--gt-library-height', `${config.libraryHeight}px`);
+    target.style.setProperty('--gt-layout-gap', `${config.gap}px`);
+    target.style.setProperty('--gt-layout-margin-x', `${config.marginX}px`);
+    target.style.setProperty('--gt-layout-margin-y', `${config.marginY}px`);
+  }
+  function applyDesktop(config) {
+    const onlyPlayer = config.showPlayer && !config.showLibrary;
+    const onlyLibrary = config.showLibrary && !config.showPlayer;
+    const base = isBaseLayout(config, 'desktop');
+    body.classList.remove('gt-layout-mobile-custom', 'gt-layout-mini-top', 'gt-layout-mini-bottom', 'gt-layout-mobile-hide-player', 'gt-layout-mobile-hide-library');
+    body.classList.toggle('gt-layout-pc-bottom-dock', config.playerPosition === 'dock' && config.showPlayer);
+    if (base && config.showPlayer && config.showLibrary) {
+      root.classList.remove('gt-layout-custom-active', 'gt-layout-hide-player', 'gt-layout-hide-library');
+      root.style.removeProperty('--gt-player-width'); root.style.removeProperty('--gt-player-height');
+      root.style.removeProperty('--gt-library-width'); root.style.removeProperty('--gt-library-height');
+      root.style.removeProperty('--gt-layout-gap'); root.style.removeProperty('--gt-layout-margin-x'); root.style.removeProperty('--gt-layout-margin-y'); root.style.removeProperty('--gt-layout-total-width');
+      root.removeAttribute('data-layout-mode'); root.removeAttribute('data-player-side');
+      return { ok: true, note: 'Distribución estándar de B87 previsualizada.' };
+    }
+    if (!config.showPlayer && !config.showLibrary) {
+      root.classList.remove('gt-layout-custom-active');
+      root.classList.add('gt-layout-hide-player', 'gt-layout-hide-library');
+      return { ok: false, error: 'Activa al menos un panel para que la distribución no quede vacía.' };
+    }
+    root.classList.add('gt-layout-custom-active');
+    root.classList.toggle('gt-layout-hide-player', !config.showPlayer);
+    root.classList.toggle('gt-layout-hide-library', !config.showLibrary);
+    setVariables(root, config);
+    const viewport = Math.max(320, window.innerWidth || 1200);
+    const available = Math.max(320, Math.min(viewport - 28 - config.marginX * 2, 1400));
+    let mode = 'horizontal';
+    let side = 'left';
+    if (config.playerPosition === 'dock' && config.showPlayer) { mode = 'dock'; side = 'bottom'; }
+    else if (onlyPlayer) mode = 'player-only';
+    else if (onlyLibrary) mode = 'library-only';
+    else if (config.playerPosition === 'top') { mode = 'vertical'; side = 'top'; }
+    else if (config.playerPosition === 'bottom') { mode = 'vertical'; side = 'bottom'; }
+    else if (config.playerPosition === 'center' || config.libraryPosition === 'bottom' || config.libraryPosition === 'center') {
+      mode = 'vertical'; side = 'top';
+    } else {
+      mode = 'horizontal';
+      side = config.playerPosition === 'right' || config.libraryPosition === 'left' ? 'right' : 'left';
+    }
+    // En pantallas estrechas una distribución horizontal se apila antes de desbordarse.
+    if (mode === 'horizontal' && viewport <= 940) { mode = 'vertical'; side = side === 'right' ? 'bottom' : 'top'; }
+    let totalWidth;
+    if (mode === 'horizontal') {
+      let playerW = config.playerWidth;
+      let libraryW = config.libraryWidth;
+      const usable = Math.max(620, available - config.gap);
+      if (playerW + libraryW > usable) {
+        const ratio = usable / (playerW + libraryW);
+        playerW = Math.max(270, Math.floor(playerW * ratio));
+        libraryW = Math.max(330, usable - playerW);
+        if (playerW + libraryW > usable) libraryW = Math.max(300, usable - playerW);
+      }
+      root.style.setProperty('--gt-player-width', `${playerW}px`);
+      root.style.setProperty('--gt-library-width', `${libraryW}px`);
+      totalWidth = Math.min(available, playerW + libraryW + config.gap);
+    } else if (mode === 'vertical') {
+      totalWidth = Math.min(available, Math.max(config.playerWidth, config.libraryWidth));
+    } else if (mode === 'dock') {
+      totalWidth = Math.min(available, Math.max(360, config.libraryWidth));
+    } else {
+      totalWidth = Math.min(available, onlyPlayer ? config.playerWidth : config.libraryWidth);
+    }
+    root.style.setProperty('--gt-layout-total-width', `${Math.max(280, totalWidth)}px`);
+    root.dataset.layoutMode = mode;
+    root.dataset.playerSide = side;
+    return { ok: true, note: mode === 'vertical' && (config.playerPosition === 'left' || config.playerPosition === 'right') ? 'Se apiló la distribución para evitar desbordes en esta pantalla.' : 'Vista previa actualizada.' };
+  }
+  function applyMobile(config) {
+    body.classList.remove('gt-layout-pc-bottom-dock');
+    root.classList.remove('gt-layout-custom-active', 'gt-layout-hide-player', 'gt-layout-hide-library');
+    root.removeAttribute('data-layout-mode'); root.removeAttribute('data-player-side');
+    root.style.removeProperty('--gt-player-width'); root.style.removeProperty('--gt-player-height');
+    root.style.removeProperty('--gt-library-width'); root.style.removeProperty('--gt-library-height');
+    root.style.removeProperty('--gt-layout-gap'); root.style.removeProperty('--gt-layout-total-width');
+    const base = isBaseLayout(config, 'mobile') && config.showPlayer && config.showLibrary;
+    body.classList.toggle('gt-layout-mobile-custom', !base);
+    body.classList.toggle('gt-layout-mini-top', !base && config.playerPosition === 'top');
+    body.classList.toggle('gt-layout-mini-bottom', !base && config.playerPosition !== 'top');
+    body.classList.toggle('gt-layout-mobile-hide-player', !config.showPlayer);
+    body.classList.toggle('gt-layout-mobile-hide-library', !config.showLibrary);
+    body.classList.toggle('gt-layout-mobile-library-left', !base && config.libraryPosition === 'left');
+    body.classList.toggle('gt-layout-mobile-library-right', !base && config.libraryPosition === 'right');
+    body.classList.toggle('gt-layout-mobile-library-bottom', !base && config.libraryPosition === 'bottom');
+    if (base) {
+      ['--gt-mobile-player-width','--gt-mobile-player-height','--gt-mobile-library-width','--gt-mobile-library-height','--gt-mobile-margin-x','--gt-mobile-margin-y','--gt-mobile-gap'].forEach(key => body.style.removeProperty(key));
+    } else {
+      body.style.setProperty('--gt-mobile-player-width', `${Math.min(config.playerWidth, Math.max(280, window.innerWidth - 20))}px`);
+      body.style.setProperty('--gt-mobile-player-height', `${config.playerHeight}px`);
+      body.style.setProperty('--gt-mobile-library-width', `${Math.min(config.libraryWidth, Math.max(280, window.innerWidth - 20 - config.marginX * 2))}px`);
+      body.style.setProperty('--gt-mobile-library-height', `${config.libraryHeight}px`);
+      body.style.setProperty('--gt-mobile-margin-x', `${config.marginX}px`);
+      body.style.setProperty('--gt-mobile-margin-y', `${config.marginY}px`);
+      body.style.setProperty('--gt-mobile-gap', `${config.gap}px`);
+    }
+    return { ok: true, note: base ? 'Distribución móvil estándar previsualizada.' : 'Vista previa móvil actualizada; el reproductor expandido conserva la pantalla completa.' };
+  }
+  function renderPreview(config, device = currentDevice) {
+    const frame = document.getElementById('gt-layout-live-preview');
+    const stage = document.getElementById('gt-layout-preview-stage');
+    const deviceLabel = document.getElementById('gt-layout-preview-device');
+    if (!frame || !stage) return;
+    frame.dataset.device = device;
+    stage.dataset.device = device;
+    if (deviceLabel) deviceLabel.textContent = device === 'mobile' ? 'Interfaz Celular' : 'PC / escritorio';
+    stage.classList.toggle('gt-preview-hide-player', !config.showPlayer);
+    stage.classList.toggle('gt-preview-hide-library', !config.showLibrary);
+    let mode = 'horizontal';
+    let side = 'left';
+    if (!config.showPlayer && config.showLibrary) mode = 'library-only';
+    else if (config.showPlayer && !config.showLibrary) mode = 'player-only';
+    else if (device === 'mobile') { mode = 'vertical'; side = config.playerPosition === 'top' ? 'top' : 'bottom'; }
+    else if (config.playerPosition === 'dock') { mode = 'dock'; side = 'bottom'; }
+    else if (config.playerPosition === 'top') { mode = 'vertical'; side = 'top'; }
+    else if (config.playerPosition === 'bottom') { mode = 'vertical'; side = 'bottom'; }
+    else if (config.playerPosition === 'center' || config.libraryPosition === 'center' || config.libraryPosition === 'bottom' || window.innerWidth <= 940) {
+      mode = 'vertical'; side = config.playerPosition === 'bottom' ? 'bottom' : 'top';
+    } else side = config.playerPosition === 'right' || config.libraryPosition === 'left' ? 'right' : 'left';
+    stage.dataset.layoutMode = mode;
+    stage.dataset.playerSide = side;
+    const playerPreview = document.getElementById('gt-layout-preview-player');
+    const libraryPreview = document.getElementById('gt-layout-preview-library');
+    if (playerPreview) playerPreview.style.minHeight = device === 'mobile' ? `${config.playerHeight}px` : mode === 'vertical' ? `${Math.max(56, Math.min(130, config.playerHeight / 4))}px` : '';
+    if (libraryPreview) libraryPreview.style.minHeight = device === 'mobile' ? `${Math.max(100, Math.min(230, config.libraryHeight / 4))}px` : mode === 'vertical' ? `${Math.max(64, Math.min(150, config.libraryHeight / 4))}px` : '';
+    if (device === 'desktop' && mode === 'horizontal') {
+      const playerRatio = config.playerWidth / Math.max(1, config.playerWidth + config.libraryWidth);
+      const libraryRatio = 1 - playerRatio;
+      stage.style.gridTemplateColumns = side === 'right' ? `${libraryRatio.toFixed(3)}fr ${playerRatio.toFixed(3)}fr` : `${playerRatio.toFixed(3)}fr ${libraryRatio.toFixed(3)}fr`;
+    } else stage.style.removeProperty('grid-template-columns');
+  }
+  function applyLayout(config, device = currentDevice) {
+    const sanitized = sanitizeConfig(config, device);
+    renderPreview(sanitized, device);
+    if (!sanitized.showPlayer && !sanitized.showLibrary) return { ok: false, error: 'Activa al menos un panel para que la distribución no quede vacía.' };
+    // Una maqueta permite preparar el otro dispositivo sin desmontar el layout que
+    // actualmente está en uso. La vista real cambia al activar el dispositivo correspondiente.
+    const mobileActive = body.classList.contains('mobile-layout');
+    if (device === 'mobile' && !mobileActive) return { ok: true, note: 'Vista previa móvil actualizada; activa Interfaz Celular para ver este diseño en la pantalla principal.' };
+    if (device === 'desktop' && mobileActive) return { ok: true, note: 'Vista previa de PC actualizada; la pantalla móvil activa no se alteró.' };
+    return device === 'mobile' ? applyMobile(sanitized) : applyDesktop(sanitized);
+  }
+  function updateDraftAndPreview() {
+    const chosenPosition = controls.playerPosition?.value;
+    if (controls.playerPosition && chosenPosition) {
+      const dockMode = currentDevice === 'desktop' && chosenPosition === 'dock';
+      if (controls.playerWidth) { controls.playerWidth.min = dockMode ? '600' : '280'; controls.playerWidth.max = dockMode ? '1800' : '600'; controls.playerWidth.step = dockMode ? '20' : '10'; }
+      if (controls.playerHeight) { controls.playerHeight.min = currentDevice === 'mobile' ? '60' : dockMode ? '76' : '440'; controls.playerHeight.max = currentDevice === 'mobile' ? '100' : dockMode ? '140' : '900'; controls.playerHeight.step = currentDevice === 'mobile' || dockMode ? '2' : '10'; }
+    }
+    drafts[currentDevice] = readControls();
+    // B89: actualizar las salidas numéricas durante el arrastre, no solo al abrir el editor.
+    if (labels.playerWidth) labels.playerWidth.textContent = `${drafts[currentDevice].playerWidth} px`;
+    if (labels.playerHeight) labels.playerHeight.textContent = `${drafts[currentDevice].playerHeight} px`;
+    if (labels.libraryWidth) labels.libraryWidth.textContent = `${drafts[currentDevice].libraryWidth} px`;
+    if (labels.libraryHeight) labels.libraryHeight.textContent = `${drafts[currentDevice].libraryHeight} px`;
+    if (labels.gap) labels.gap.textContent = `${drafts[currentDevice].gap} px`;
+    if (labels.marginX) labels.marginX.textContent = `${drafts[currentDevice].marginX} px`;
+    if (labels.marginY) labels.marginY.textContent = `${drafts[currentDevice].marginY} px`;
+    const result = applyLayout(drafts[currentDevice], currentDevice);
+    if (!result.ok) setStatus(result.error, 'error');
+    else setStatus(`${result.note} Aún no se ha guardado.`, 'normal');
+  }
+  function persistConfig(device, config) {
+    const prior = { ...savedConfigs[device] };
+    try {
+      const safe = sanitizeConfig(config, device);
+      // Guardamos primero la preferencia visual; si localStorage falla, hacemos rollback visual.
+      localStorage.setItem(STORAGE_CONFIG[device], JSON.stringify(safe));
+      savedConfigs[device] = safe;
+      drafts[device] = { ...safe };
+      const result = applyLayout(safe, device);
+      if (!result.ok) {
+        localStorage.setItem(STORAGE_CONFIG[device], JSON.stringify(prior));
+        savedConfigs[device] = prior; drafts[device] = { ...prior }; applyLayout(prior, device); syncControls(prior);
+        setStatus(result.error, 'error'); return false;
+      }
+      setStatus('Distribución aplicada y guardada. Los datos de la biblioteca no se modificaron.', 'success');
+      return true;
+    } catch (error) {
+      try { localStorage.setItem(STORAGE_CONFIG[device], JSON.stringify(prior)); } catch (_) {}
+      savedConfigs[device] = prior; drafts[device] = { ...prior }; applyLayout(prior, device);
+      if (device === currentDevice) syncControls(prior);
+      console.error('B88: no se pudo guardar la distribución visual:', error);
+      setStatus('No se pudo guardar el diseño en este navegador. Se recuperó la última distribución guardada y no se tocó la biblioteca.', 'error');
+      return false;
+    }
+  }
+  function renderSavedLayouts() {
+    if (!listNode) return;
+    listNode.replaceChildren();
+    const records = layouts[currentDevice];
+    if (countNode) countNode.textContent = `${records.length}/20`;
+    if (!records.length) {
+      const empty = document.createElement('p'); empty.className = 'gt-layout-saved-empty';
+      empty.textContent = 'Todavía no guardaste diseños aquí. Usa el nombre de arriba para guardar la distribución actual.';
+      listNode.appendChild(empty); return;
+    }
+    const ordered = [...records].sort((a,b) => Number(b.favorite) - Number(a.favorite) || b.updatedAt - a.updatedAt);
+    ordered.forEach(record => {
+      const card = document.createElement('article'); card.className = 'gt-layout-design';
+      const head = document.createElement('div'); head.className = 'gt-layout-design-head';
+      const title = document.createElement('div'); title.className = 'gt-layout-design-title'; title.textContent = record.name;
+      const details = document.createElement('small');
+      details.textContent = `${record.config.playerPosition} · ${record.config.playerWidth}px · biblioteca ${record.config.libraryWidth}px`;
+      title.appendChild(details);
+      const favorite = document.createElement('button'); favorite.type = 'button'; favorite.className = 'gt-layout-favorite';
+      favorite.dataset.layoutAction = 'favorite'; favorite.dataset.layoutId = record.id;
+      favorite.setAttribute('aria-pressed', record.favorite ? 'true' : 'false');
+      favorite.setAttribute('aria-label', record.favorite ? 'Quitar de favoritos' : 'Marcar como favorito'); favorite.title = favorite.getAttribute('aria-label'); favorite.textContent = record.favorite ? '★' : '☆';
+      const menuToggle = document.createElement('button'); menuToggle.type = 'button'; menuToggle.className = 'gt-layout-manage-toggle';
+      menuToggle.dataset.layoutAction = 'menu'; menuToggle.dataset.layoutId = record.id; menuToggle.textContent = '⋮';
+      menuToggle.setAttribute('aria-label', `Opciones para ${record.name}`); menuToggle.setAttribute('aria-expanded', 'false'); menuToggle.title = 'Administrar diseño';
+      head.append(title, favorite, menuToggle);
+      const actions = document.createElement('div'); actions.className = 'gt-layout-design-actions hidden'; actions.setAttribute('aria-label', `Acciones de ${record.name}`);
+      const buttonDefs = [
+        ['apply', 'Aplicar', 'gt-layout-apply-saved'], ['preview', 'Vista previa'], ['edit', 'Editar'], ['duplicate', 'Duplicar'], ['rename', 'Renombrar'], ['delete', 'Eliminar']
+      ];
+      buttonDefs.forEach(([action, label, klass]) => {
+        const button = document.createElement('button'); button.type = 'button'; button.textContent = label;
+        button.dataset.layoutAction = action; button.dataset.layoutId = record.id;
+        if (klass) button.className = klass;
+        actions.appendChild(button);
+      });
+      card.append(head, actions); listNode.appendChild(card);
+    });
+  }
+  function saveLayouts(device) {
+    try {
+      localStorage.setItem(STORAGE_DESIGNS[device], JSON.stringify(layouts[device]));
+      return true;
+    } catch (error) {
+      console.error('B88: no se pudo guardar la lista de diseños:', error);
+      setStatus('No se pudo guardar la lista de diseños. Libera espacio del navegador e inténtalo de nuevo; la biblioteca musical no se modificó.', 'error');
+      return false;
+    }
+  }
+
+  deviceButtons.forEach(button => button.addEventListener('click', () => {
+    const next = button.dataset.layoutDevice;
+    if (!['desktop', 'mobile'].includes(next) || next === currentDevice) return;
+    currentDevice = next;
+    syncControls(drafts[currentDevice]);
+    const result = applyLayout(drafts[currentDevice], currentDevice);
+    setStatus(`${result.note} Estás editando ${currentDevice === 'desktop' ? 'PC / escritorio' : 'Interfaz Celular'}.`, result.ok ? 'normal' : 'error');
+    renderSavedLayouts();
+  }));
+  Object.values(controls).forEach(control => {
+    if (!control) return;
+    const handler = () => {
+      if (control === controls.playerPosition) {
+        const previousPosition = drafts[currentDevice].playerPosition;
+        const targetConfig = { ...drafts[currentDevice], playerPosition: control.value };
+        // Al entrar/salir de la barra compacta, usar rangos y dimensiones coherentes.
+        // Esto evita que el navegador recorte valores anteriores de 520px/360px al cambiar el tipo.
+        if (currentDevice === 'desktop' && control.value === 'dock' && previousPosition !== 'dock') {
+          targetConfig.playerWidth = 1400;
+          targetConfig.playerHeight = 96;
+        } else if (currentDevice === 'desktop' && previousPosition === 'dock' && control.value !== 'dock') {
+          targetConfig.playerWidth = 360;
+          targetConfig.playerHeight = 520;
+        }
+        syncControls(targetConfig);
+        drafts[currentDevice] = sanitizeConfig({ ...targetConfig, ...readControls(), playerPosition: control.value }, currentDevice);
+      }
+      updateDraftAndPreview();
+    };
+    control.addEventListener('input', handler);
+    control.addEventListener('change', handler);
+  });
+  applyButton?.addEventListener('click', () => {
+    playSFX('click');
+    const config = readControls(); drafts[currentDevice] = config;
+    if (!config.showPlayer && !config.showLibrary) { setStatus('Activa al menos uno de los dos paneles antes de guardar.', 'error'); return; }
+    persistConfig(currentDevice, config);
+  });
+  discardButton?.addEventListener('click', () => {
+    playSFX('click'); drafts[currentDevice] = { ...savedConfigs[currentDevice] };
+    syncControls(drafts[currentDevice]); const result = applyLayout(drafts[currentDevice], currentDevice);
+    setStatus(`Cambios descartados. ${result.note}`, result.ok ? 'success' : 'error');
+  });
+  restoreButton?.addEventListener('click', () => {
+    playSFX('click'); const base = defaults(currentDevice);
+    syncControls(base); drafts[currentDevice] = { ...base };
+    persistConfig(currentDevice, base);
+    // La restauración no elimina los diseños guardados de este dispositivo ni del otro.
+  });
+  document.getElementById('gt-layout-new-design')?.addEventListener('click', () => {
+    playSFX('click');
+    drafts[currentDevice] = { ...defaults(currentDevice) };
+    syncControls(drafts[currentDevice]);
+    const result = applyLayout(drafts[currentDevice], currentDevice);
+    if (nameInput) nameInput.value = '';
+    setStatus(`Nuevo diseño en blanco preparado. No se guardará hasta que pulses Aplicar y guardar o Guardar diseño. ${result.note}`, result.ok ? 'normal' : 'error');
+  });
+  editor.querySelectorAll('[data-layout-preset]').forEach(button => button.addEventListener('click', () => {
+    playSFX('click'); const type = button.dataset.layoutPreset; const base = defaults(currentDevice); let config;
+    if (type === 'balanced') config = { ...base };
+    else if (type === 'player-left') config = { ...base, playerPosition: 'left', libraryPosition: 'right', playerWidth: 360, libraryWidth: 650 };
+    else if (type === 'player-right') config = { ...base, playerPosition: 'right', libraryPosition: 'left', playerWidth: 360, libraryWidth: 650 };
+    else if (type === 'dock') {
+      if (currentDevice === 'mobile') { setStatus('La barra inferior compacta es exclusiva de PC. En celular se conserva el mini reproductor.', 'error'); return; }
+      config = { ...base, playerPosition: 'dock', libraryPosition: 'center', playerWidth: 1400, playerHeight: 96, libraryWidth: 1000, libraryHeight: 560, gap: 16, marginX: 8, marginY: 0 };
+    }
+    else config = { ...base, playerPosition: 'top', libraryPosition: 'bottom', playerWidth: 420, libraryWidth: 760 };
+    drafts[currentDevice] = sanitizeConfig(config, currentDevice); syncControls(drafts[currentDevice]);
+    const result = applyLayout(drafts[currentDevice], currentDevice);
+    setStatus(`${result.note} Distribución rápida en vista previa; pulsa Aplicar y guardar para conservarla.`, result.ok ? 'normal' : 'error');
+  }));
+  saveDesignButton?.addEventListener('click', () => {
+    playSFX('click');
+    const name = String(nameInput?.value || '').trim().slice(0,36);
+    if (!name) { setStatus('Escribe un nombre para guardar el diseño.', 'error'); nameInput?.focus(); return; }
+    const designConfig = readControls();
+    if (!designConfig.showPlayer && !designConfig.showLibrary) { setStatus('No puedes guardar un diseño con los dos paneles ocultos.', 'error'); return; }
+    if (layouts[currentDevice].length >= 20) { setStatus('Llegaste al máximo de 20 diseños para este dispositivo. Elimina uno antes de guardar otro.', 'error'); return; }
+    const record = { id: `gt-${Date.now()}-${Math.random().toString(36).slice(2,8)}`, name,
+      config: sanitizeConfig(designConfig, currentDevice), favorite: false, updatedAt: Date.now() };
+    layouts[currentDevice].push(record);
+    if (!saveLayouts(currentDevice)) { layouts[currentDevice].pop(); renderSavedLayouts(); return; }
+    nameInput.value = ''; renderSavedLayouts(); setStatus(`Diseño “${name}” guardado en ${currentDevice === 'desktop' ? 'PC' : 'Interfaz Celular'}.`, 'success');
+  });
+  listNode?.addEventListener('click', event => {
+    const button = event.target.closest('button[data-layout-action]');
+    if (!button) return;
+    const { layoutAction: action, layoutId: id } = button.dataset;
+    if (action === 'menu') {
+      const card = button.closest('.gt-layout-design');
+      const actions = card?.querySelector('.gt-layout-design-actions');
+      const opening = !!actions?.classList.contains('hidden');
+      if (actions) actions.classList.toggle('hidden', !opening);
+      button.setAttribute('aria-expanded', String(opening));
+      return;
+    }
+    const at = layouts[currentDevice].findIndex(item => item.id === id);
+    if (at < 0) return;
+    const item = layouts[currentDevice][at];
+    playSFX('click');
+    if (action === 'apply') {
+      syncControls(item.config); drafts[currentDevice] = { ...item.config }; persistConfig(currentDevice, item.config);
+    } else if (action === 'preview') {
+      const result = applyLayout(item.config, currentDevice);
+      setStatus(`Vista previa de “${item.name}”. No se ha guardado ni reemplazado el diseño actual. ${result.note || ''}`, result.ok ? 'normal' : 'error');
+    } else if (action === 'edit') {
+      drafts[currentDevice] = { ...item.config }; syncControls(drafts[currentDevice]); const result = applyLayout(drafts[currentDevice], currentDevice);
+      if (nameInput) nameInput.value = item.name;
+      setStatus(`“${item.name}” cargado en el editor. Sus cambios no alteran el original hasta que guardes otra versión. ${result.note}`, result.ok ? 'normal' : 'error');
+    } else if (action === 'favorite') {
+      const turnOn = !item.favorite;
+      if (turnOn && layouts[currentDevice].filter(x => x.favorite).length >= 3) { setStatus('Puedes marcar como máximo 3 favoritos por dispositivo. Quita otro favorito primero.', 'error'); return; }
+      layouts[currentDevice][at] = { ...item, favorite: turnOn, updatedAt: Date.now() };
+      if (saveLayouts(currentDevice)) { renderSavedLayouts(); setStatus(turnOn ? 'Diseño añadido a favoritos.' : 'Diseño quitado de favoritos.', 'success'); }
+      else { layouts[currentDevice][at] = item; renderSavedLayouts(); }
+    } else if (action === 'duplicate') {
+      if (layouts[currentDevice].length >= 20) { setStatus('Llegaste al máximo de 20 diseños. Elimina uno antes de duplicar.', 'error'); return; }
+      const asked = window.prompt('Nombre para la copia:', `${item.name} (copia)`);
+      if (asked === null) return;
+      const name = asked.trim().slice(0,36); if (!name) { setStatus('La copia necesita un nombre.', 'error'); return; }
+      layouts[currentDevice].push({ id: `gt-${Date.now()}-${Math.random().toString(36).slice(2,8)}`, name, config: { ...item.config }, favorite: false, updatedAt: Date.now() });
+      if (saveLayouts(currentDevice)) { renderSavedLayouts(); setStatus('Copia guardada.', 'success'); } else layouts[currentDevice].pop();
+    } else if (action === 'rename') {
+      const asked = window.prompt('Nuevo nombre:', item.name);
+      if (asked === null) return;
+      const name = asked.trim().slice(0,36); if (!name) { setStatus('El diseño necesita un nombre.', 'error'); return; }
+      const prev = layouts[currentDevice][at]; layouts[currentDevice][at] = { ...item, name, updatedAt: Date.now() };
+      if (saveLayouts(currentDevice)) { renderSavedLayouts(); setStatus('Nombre actualizado.', 'success'); } else layouts[currentDevice][at] = prev;
+    } else if (action === 'delete') {
+      if (!window.confirm(`¿Eliminar el diseño “${item.name}”? Esta acción no afecta a canciones ni a la biblioteca.`)) return;
+      const removed = layouts[currentDevice].splice(at,1)[0];
+      if (saveLayouts(currentDevice)) { renderSavedLayouts(); setStatus('Diseño eliminado. La biblioteca no se modificó.', 'success'); } else layouts[currentDevice].splice(at,0,removed);
+      renderSavedLayouts();
+    }
+  });
+
+  // Si el usuario activa/desactiva Interfaz Celular desde Ajustes, se conserva cada diseño separado.
+  const mobileToggle = document.getElementById('toggle-mobile-layout');
+  mobileToggle?.addEventListener('change', event => {
+    const next = event.target.checked ? 'mobile' : 'desktop';
+    if (next === currentDevice) return;
+    currentDevice = next; syncControls(drafts[currentDevice]); renderSavedLayouts();
+    const result = applyLayout(drafts[currentDevice], currentDevice);
+    setStatus(`Estás editando ${next === 'mobile' ? 'Interfaz Celular' : 'PC / escritorio'}. ${result.note}`, result.ok ? 'normal' : 'error');
+  });
+  window.addEventListener('resize', () => {
+    // Recalcular encaje usando solo el borrador del dispositivo que se está editando.
+    applyLayout(drafts[currentDevice], currentDevice);
+  }, { passive: true });
+
+  syncControls(drafts[currentDevice]);
+  const initialResult = applyLayout(drafts[currentDevice], currentDevice);
+  renderSavedLayouts();
+  setStatus(`${initialResult.note} Editando ${currentDevice === 'desktop' ? 'PC / escritorio' : 'Interfaz Celular'}.`, initialResult.ok ? 'normal' : 'error');
+
+  // Sincroniza la barra compacta con los metadatos presentes y usa texto de respaldo legible.
+  const syncMobileNowPlayingB88 = () => {
+    const titleNode = document.getElementById('mobile-np-title');
+    const artistNode = document.getElementById('mobile-np-artist');
+    if (titleNode && !titleNode.textContent.trim()) titleNode.textContent = 'Sin canción cargada';
+    if (artistNode && (!artistNode.textContent.trim() || artistNode.textContent.trim() === '-')) artistNode.textContent = 'Artista desconocido';
+  };
+  syncMobileNowPlayingB88();
+})();
+
+
+/* B89: en Interfaz Celular, el menú de herramientas comparte la fila de pestañas/Ordenar. */
+(() => {
+  'use strict';
+  const button = document.getElementById('btn-open-associated-files');
+  const header = document.querySelector('#library-panel .library-header');
+  const nav = document.querySelector('#library-panel .library-nav');
+  const sort = document.getElementById('btn-library-sort-toggle');
+  if (!button || !header || !nav || !sort) return;
+  const originalParent = button.parentNode;
+  const originalNext = button.nextSibling;
+  let scheduled = false;
+  function syncPlacement() {
+    scheduled = false;
+    const mobile = document.body.classList.contains('mobile-layout') || document.body.classList.contains('mobile-mode') || document.body.classList.contains('mobile-layout-active') || document.body.classList.contains('mobile-mode-active');
+    if (mobile) {
+      if (button.parentNode !== nav) nav.insertBefore(button, sort.nextSibling);
+      button.classList.add('b89-library-dots-inline');
+    } else {
+      if (button.parentNode !== originalParent) {
+        if (originalNext && originalNext.parentNode === originalParent) originalParent.insertBefore(button, originalNext);
+        else originalParent.appendChild(button);
+      }
+      button.classList.remove('b89-library-dots-inline');
+    }
+  }
+  function schedule() { if (scheduled) return; scheduled = true; requestAnimationFrame(syncPlacement); }
+  if (typeof MutationObserver !== 'undefined') new MutationObserver(schedule).observe(document.body, { attributes:true, attributeFilter:['class'] });
+  document.getElementById('toggle-mobile-layout')?.addEventListener('change', schedule);
+  window.addEventListener('resize', schedule, { passive:true });
+  syncPlacement();
 })();
