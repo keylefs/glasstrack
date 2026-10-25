@@ -1,0 +1,17 @@
+GLASSTRACK PRO B90 — ICONOS DE FUENTES DE LETRAS
+
+Guarda aquí tres imágenes PNG pequeñas con estos nombres exactos:
+  letras.png  — icono/logo de Letras.com
+  google.png  — icono/logo de Google
+  genius.png  — icono/logo de Genius
+
+Tamaño sugerido: 64×64 px o 96×96 px, preferentemente con fondo transparente.
+Procura que cada PNG pese menos de 100 KB.
+
+RUTA FINAL (relativa al index.html de Glasstrack Pro):
+  img/fuentes-letras/letras.png
+  img/fuentes-letras/google.png
+  img/fuentes-letras/genius.png
+
+Extrae esta carpeta junto a index.html, styles.css y script.js. No renombres los archivos.
+Mientras falte alguna imagen, Glasstrack B90 mostrará unas iniciales en su lugar.
