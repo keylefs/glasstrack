@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Glasstrack Connect · Widget</title><link rel="stylesheet" href="widget.css"></head>
+<body>
+  <main class="widget" id="widget">
+    <header class="top"><div><span class="eyebrow">GLASSTRACK CONNECT</span><strong>Now Playing</strong></div><span class="status" id="status">Desconectado</span></header>
+    <section class="track"><img id="cover" alt="Carátula" src=""/><div class="track-copy"><h1 id="title">Esperando Glasstrack…</h1><p id="artist">Inicia el puente y reproduce una canción.</p><small id="album"></small></div></section>
+    <section class="lyrics"><small class="lyrics-label">LETRAS SINCRONIZADAS</small><p class="previous" id="previous-line"></p><p class="current" id="current-line">Las letras de Glasstrack aparecerán aquí.</p><p class="translation" id="translation-line" hidden></p><div class="karaoke-words" id="karaoke-words" aria-label="Palabras sincronizadas" hidden></div><p class="next" id="next-line"></p></section>
+    <section class="timeline"><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Posición de reproducción"><div><span id="position">0:00</span><span id="duration">0:00</span></div></section>
+    <section class="controls"><button data-action="previous" aria-label="Anterior">|◀</button><button data-action="toggle" class="main" id="play">▶</button><button data-action="next" aria-label="Siguiente">▶|</button></section>
+    <section class="volume"><span>VOLUMEN GLASSTRACK</span><output id="volume-value">100%</output><input id="volume" type="range" min="0" max="100" value="100" aria-label="Volumen de Glasstrack"></section>
+    <footer><span id="mode">Esperando estado…</span><span>Control local · 127.0.0.1</span></footer>
+  </main>
+  <script src="widget.js"></script>
+</body></html>

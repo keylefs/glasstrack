@@ -1,0 +1,11 @@
+{
+  "name": "Glasstrack Connect",
+  "version": "1.0.0",
+  "host": "127.0.0.1",
+  "port": 47831,
+  "websocket": "ws://127.0.0.1:47831/ws",
+  "widget": "http://127.0.0.1:47831/widget.html",
+  "health": "http://127.0.0.1:47831/api/health",
+  "token": "gtc_BpiOUBb6_aMaiL61WXb2jx2nv1c4eQeHjt-ZcwbHqDA",
+  "security": "loopback-only; do not share this token"
+}
