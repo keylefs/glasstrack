@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Glasstrack Pro - Reproductor de Música Web</title>
-    <meta name="description" content="Glasstrack Pro es un reproductor de música web de alta fidelidad con interfaz Glassmorphism y procesamiento de audio en tiempo real.">
+    <title>Glasstrack</title>
+    <meta name="description" content="Glasstrack es un reproductor musical local con biblioteca, perfiles, letras y controles de audio personalizables.">
 
     <!-- LÍNEA DE GOOGLE SEARCH CONSOLE -->
     <meta name="google-site-verification" content="Z2w38Nsr0ZhtrY-jkmMbbKlORip9ctbcyNdByLNFln8" />
@@ -12,13 +12,33 @@
     <!-- Icono (favicon) para la pestaña -->
     <link rel="icon" type="image/png" href="img/favicon.png">
 
-    <link rel="stylesheet" href="styles.css?v=glasstrack-b90-lyrics-search-patch-20261024">
+    <link rel="stylesheet" href="styles.css?v=b1077-bugfix-1-20261215">
     <!-- Fuentes de Google Fonts actualizadas -->
     <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&family=Cinzel:wght@400;500;600;700&family=Fira+Code:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Lato:wght@400;700&family=Nunito:wght@400;600;700&family=Raleway:wght@400;600;700&family=Rubik:wght@400;500;700&family=Bebas+Neue&family=Playfair+Display:wght@400;600;700&family=Press+Start+2P&family=Montserrat:wght@400;500;600;700&family=Orbitron:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Pacifico&family=Permanent+Marker&family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
+  <script id="gt-responsive-layout-bootstrap">
+  (() => {
+    const query = window.matchMedia('(max-width: 760px), (pointer: coarse) and (max-width: 900px)');
+    const apply = () => {
+      const mobile = !!query.matches;
+      document.body.classList.toggle('mobile-layout', mobile);
+      document.body.classList.toggle('mobile-mode', mobile);
+      document.body.classList.toggle('mobile-layout-active', mobile);
+      document.body.classList.toggle('mobile-mode-active', mobile);
+      document.documentElement.classList.toggle('mobile-layout-enabled', mobile);
+    };
+    apply();
+    if (query.addEventListener) query.addEventListener('change', apply);
+    else if (query.addListener) query.addListener(apply);
+    window.addEventListener('orientationchange', apply, { passive: true });
+    window.addEventListener('resize', apply, { passive: true });
+  })();
+  </script>
+
+  <div id="gt-pc-theater-backdrop" aria-hidden="true"></div>
 
   <!-- Fondo de pantalla Video / Imagen -->
   <video id="bg-video" autoplay loop muted playsinline class="bg-video-hidden"></video>
@@ -30,6 +50,9 @@
   <div class="top-left-global-bar">
     <button id="btn-main-menu" class="global-icon-btn" title="Menú de Ajustes">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    </button>
+    <button id="btn-player-theater" class="global-icon-btn pc-player-theater-trigger" type="button" title="Vista completa: reproductor y biblioteca" aria-label="Abrir vista completa del reproductor" aria-pressed="false">
+      <svg id="player-theater-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M6.5 8h2M6.5 12h2M15.5 8h2M15.5 12h2"/></svg>
     </button>
     <button id="btn-account" class="global-icon-btn account-icon-btn" title="Cuenta" aria-label="Cuenta">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><circle cx="12" cy="9.6" r="3.1"/><path d="M5.9 19.2a6.6 6.6 0 0 1 12.2 0"/></svg>
@@ -43,7 +66,7 @@
       <svg id="focus-eye-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
     </button>
     <!-- Menú único de tres puntos en móvil; en PC los modos se conservan en Opciones secundarias. -->
-    <button id="btn-top-experiences" class="global-icon-btn top-experiences-trigger" type="button" title="Modo Vista" aria-label="Modo Vista" aria-haspopup="menu" aria-expanded="false" aria-controls="top-experiences-menu">
+    <button id="btn-top-experiences" class="global-icon-btn top-experiences-trigger" type="button" title="Modos y Experiencias" aria-label="Modos y Experiencias" aria-haspopup="menu" aria-expanded="false" aria-controls="top-experiences-menu">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         <circle cx="12" cy="5" r="2"/>
         <circle cx="12" cy="12" r="2"/>
@@ -68,6 +91,9 @@
     <button id="btn-fullscreen" class="global-icon-btn" title="Pantalla Completa">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
     </button>
+    <button id="btn-exit-mobile-layout" class="global-icon-btn mobile-layout-exit-btn" type="button" title="Salir del modo interfaz celular" aria-label="Salir del modo interfaz celular">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M14 8l5 4-5 4M19 12H9"/></svg>
+    </button>
     <button id="btn-account-mobile" class="global-icon-btn mobile-account-btn" type="button" title="Cuenta" aria-label="Abrir cuentas" aria-haspopup="dialog">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><circle cx="12" cy="9.6" r="3.1"/><path d="M5.9 19.2a6.6 6.6 0 0 1 12.2 0"/></svg>
     </button>
@@ -91,7 +117,7 @@
   <!-- Menú de modos/accesos rápidos: fuera del header transformado para posicionarlo relativo al viewport. -->
     <div id="top-experiences-menu" class="top-experiences-menu hidden" role="menu" aria-label="Modos y Experiencias">
       <div class="top-experiences-menu-header">
-        <span class="top-experiences-kicker">GLASSTRACK PRO</span>
+        <span class="top-experiences-kicker">Glasstrack</span>
         <strong>Modos y Experiencias</strong>
       </div>
       <button id="top-mode-stage" class="top-experience-item top-experience-item-locked" type="button" role="menuitem" aria-disabled="true" disabled title="Modo Escenario bloqueado">
@@ -110,10 +136,10 @@
         </span>
         <span class="top-experience-lock">BLOQUEADO</span>
       </button>
-      <button id="top-mode-visual" class="top-experience-item visual-mode-menu-item" type="button" role="menuitem" aria-label="Abrir Modo Visual">
+      <button id="top-mode-visual" class="top-experience-item visual-mode-menu-item" type="button" role="menuitem" aria-label="Abrir Modo Estilo">
         <span class="top-experience-icon" aria-hidden="true">✦</span>
         <span class="top-experience-copy">
-          <strong>Modo Visual</strong>
+          <strong>Modo Estilo</strong>
           <small>Reproductor estilo edit: portada, fondo, HUD y visualizador</small>
         </span>
       </button>
@@ -132,16 +158,7 @@
         </span>
         <span class="top-experience-lock">BLOQUEADO</span>
       </button>
-      <div class="mobile-quick-menu-label" aria-hidden="true">Accesos rápidos</div>
-      <div id="mobile-quick-menu" class="mobile-quick-menu" role="group" aria-label="Opciones rápidas">
-        <button type="button" class="mobile-quick-item" data-mobile-quick="eq" role="menuitem">EQ</button>
-        <button type="button" class="mobile-quick-item" data-mobile-quick="lyrics" role="menuitem">Letras</button>
-        <button type="button" class="mobile-quick-item" data-mobile-quick="vm" role="menuitem">Voz / Música</button>
-        <button type="button" class="mobile-quick-item" data-mobile-quick="cinema" role="menuitem">Modo Cine</button>
-        <button type="button" class="mobile-quick-item" data-mobile-quick="shuffle" role="menuitem">Aleatorio</button>
-        <button type="button" class="mobile-quick-item" data-mobile-quick="loop" role="menuitem">Repetir</button>
-      </div>
-    </div>
+</div>
 
   <div class="app-layout" id="app-layout">
     
@@ -274,6 +291,14 @@
           <label class="switch"><input type="checkbox" id="toggle-8d-audio"><span class="slider"></span></label>
         </div>
       </div>
+      <section class="b98-eq-save-block" aria-label="Guardar ecualizador">
+        <div class="b98-tool-section-heading"><strong>Memoria del ecualizador</strong><small>Usa un perfil individual o uno global.</small></div>
+        <div class="b98-eq-save-actions">
+          <button type="button" class="action-btn" id="b98-eq-save-song" title="Guardar el ecualizador solo para esta canción">Guardar para esta canción</button>
+          <button type="button" class="action-btn" id="b98-eq-save-global" title="Guardar como ecualizador general">Guardar global</button>
+        </div>
+        <p class="b98-tool-status" id="b98-eq-save-status" role="status" aria-live="polite">Las canciones sin perfil individual utilizan el ecualizador global.</p>
+      </section>
     </div>
 
     <!-- PANEL VOZ / MÚSICA -->
@@ -319,7 +344,7 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 14v5h14v-5"/></svg>
             <span id="external-voice-name">Seleccionar o arrastrar archivo de voz</span>
           </button>
-          <input type="file" id="file-external-voice" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac,.opus,.webm" hidden>
+          <input type="file" id="file-external-voice" accept="audio/*,.mp3,.mp2,.wav,.wave,.flac,.ogg,.oga,.opus,.m4a,.mp4,.aac,.webm,.weba,.aiff,.aif" hidden>
           <div class="external-track-actions"><button type="button" id="btn-replace-external-voice" class="text-btn">Reemplazar</button><button type="button" data-external-mute="voice" class="text-btn" aria-pressed="false">Silenciar</button><button type="button" id="btn-clear-external-voice" class="text-btn" disabled>Quitar</button></div>
           <label class="external-track-volume"><span>Volumen de voz</span><output id="external-voice-volume-value" for="external-voice-volume">100%</output><input type="range" id="external-voice-volume" min="0" max="100" step="1" value="100" data-external-volume="voice" aria-label="Volumen de la pista de voz"></label>
           <label class="external-track-offset"><span>Sincronización de voz</span><output id="external-voice-offset-value" for="external-voice-offset">0.00 s</output><input type="range" id="external-voice-offset" min="-5" max="5" step="0.05" value="0" data-external-offset="voice" aria-label="Desfase de la pista de voz"></label>
@@ -331,7 +356,7 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
             <span id="external-music-name">Seleccionar o arrastrar archivo instrumental</span>
           </button>
-          <input type="file" id="file-external-music" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac,.opus,.webm" hidden>
+          <input type="file" id="file-external-music" accept="audio/*,.mp3,.mp2,.wav,.wave,.flac,.ogg,.oga,.opus,.m4a,.mp4,.aac,.webm,.weba,.aiff,.aif" hidden>
           <div class="external-track-actions"><button type="button" id="btn-replace-external-music" class="text-btn">Reemplazar</button><button type="button" data-external-mute="music" class="text-btn" aria-pressed="false">Silenciar</button><button type="button" id="btn-clear-external-music" class="text-btn" disabled>Quitar</button></div>
           <label class="external-track-volume"><span>Volumen de música</span><output id="external-music-volume-value" for="external-music-volume">100%</output><input type="range" id="external-music-volume" min="0" max="100" step="1" value="100" data-external-volume="music" aria-label="Volumen de la pista instrumental"></label>
           <label class="external-track-offset"><span>Sincronización de música</span><output id="external-music-offset-value" for="external-music-offset">0.00 s</output><input type="range" id="external-music-offset" min="-5" max="5" step="0.05" value="0" data-external-offset="music" aria-label="Desfase de la pista instrumental"></label>
@@ -341,7 +366,7 @@
           <div class="external-track-slot hidden" data-external-track-slot="extra1" id="external-slot-extra1">
             <div class="external-track-slot-title"><span>♫ Pista extra 1</span><span id="external-extra1-duration" class="external-track-duration">--:--</span></div>
             <button type="button" class="external-track-drop" data-external-track-drop="extra1" aria-label="Elegir pista extra 1"><span id="external-extra1-name">Seleccionar o arrastrar archivo</span></button>
-            <input type="file" id="file-external-extra1" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac,.opus,.webm" hidden>
+            <input type="file" id="file-external-extra1" accept="audio/*,.mp3,.mp2,.wav,.wave,.flac,.ogg,.oga,.opus,.m4a,.mp4,.aac,.webm,.weba,.aiff,.aif" hidden>
             <div class="external-track-actions"><button type="button" class="text-btn" data-external-replace="extra1">Reemplazar</button><button type="button" class="text-btn" data-external-mute="extra1" aria-pressed="false">Silenciar</button><button type="button" class="text-btn" data-external-clear="extra1">Quitar</button></div>
             <label class="external-track-volume"><span>Volumen pista extra 1</span><output id="external-extra1-volume-value">100%</output><input type="range" min="0" max="100" step="1" value="100" data-external-volume="extra1" aria-label="Volumen de pista extra 1"></label>
             <label class="external-track-offset"><span>Sincronización</span><output id="external-extra1-offset-value">0.00 s</output><input type="range" min="-5" max="5" step="0.05" value="0" data-external-offset="extra1" aria-label="Desfase de pista extra 1"></label>
@@ -349,7 +374,7 @@
           <div class="external-track-slot hidden" data-external-track-slot="extra2" id="external-slot-extra2">
             <div class="external-track-slot-title"><span>♫ Pista extra 2</span><span id="external-extra2-duration" class="external-track-duration">--:--</span></div>
             <button type="button" class="external-track-drop" data-external-track-drop="extra2" aria-label="Elegir pista extra 2"><span id="external-extra2-name">Seleccionar o arrastrar archivo</span></button>
-            <input type="file" id="file-external-extra2" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac,.opus,.webm" hidden>
+            <input type="file" id="file-external-extra2" accept="audio/*,.mp3,.mp2,.wav,.wave,.flac,.ogg,.oga,.opus,.m4a,.mp4,.aac,.webm,.weba,.aiff,.aif" hidden>
             <div class="external-track-actions"><button type="button" class="text-btn" data-external-replace="extra2">Reemplazar</button><button type="button" class="text-btn" data-external-mute="extra2" aria-pressed="false">Silenciar</button><button type="button" class="text-btn" data-external-clear="extra2">Quitar</button></div>
             <label class="external-track-volume"><span>Volumen pista extra 2</span><output id="external-extra2-volume-value">100%</output><input type="range" min="0" max="100" step="1" value="100" data-external-volume="extra2" aria-label="Volumen de pista extra 2"></label>
             <label class="external-track-offset"><span>Sincronización</span><output id="external-extra2-offset-value">0.00 s</output><input type="range" min="-5" max="5" step="0.05" value="0" data-external-offset="extra2" aria-label="Desfase de pista extra 2"></label>
@@ -357,7 +382,7 @@
           <div class="external-track-slot hidden" data-external-track-slot="extra3" id="external-slot-extra3">
             <div class="external-track-slot-title"><span>♫ Pista extra 3</span><span id="external-extra3-duration" class="external-track-duration">--:--</span></div>
             <button type="button" class="external-track-drop" data-external-track-drop="extra3" aria-label="Elegir pista extra 3"><span id="external-extra3-name">Seleccionar o arrastrar archivo</span></button>
-            <input type="file" id="file-external-extra3" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac,.opus,.webm" hidden>
+            <input type="file" id="file-external-extra3" accept="audio/*,.mp3,.mp2,.wav,.wave,.flac,.ogg,.oga,.opus,.m4a,.mp4,.aac,.webm,.weba,.aiff,.aif" hidden>
             <div class="external-track-actions"><button type="button" class="text-btn" data-external-replace="extra3">Reemplazar</button><button type="button" class="text-btn" data-external-mute="extra3" aria-pressed="false">Silenciar</button><button type="button" class="text-btn" data-external-clear="extra3">Quitar</button></div>
             <label class="external-track-volume"><span>Volumen pista extra 3</span><output id="external-extra3-volume-value">100%</output><input type="range" min="0" max="100" step="1" value="100" data-external-volume="extra3" aria-label="Volumen de pista extra 3"></label>
             <label class="external-track-offset"><span>Sincronización</span><output id="external-extra3-offset-value">0.00 s</output><input type="range" min="-5" max="5" step="0.05" value="0" data-external-offset="extra3" aria-label="Desfase de pista extra 3"></label>
@@ -370,6 +395,10 @@
 
         <div class="external-mixer-footer">
           <div class="eq-mini-toggle"><span>Activar pistas fusionadas</span><label class="switch"><input type="checkbox" id="toggle-external-mix" disabled><span class="slider"></span></label></div>
+          <button type="button" id="btn-sync-external-tracks" class="vm-external-toggle vm-sync-external-toggle external-sync-action" title="Reiniciar voz, instrumental y pistas adicionales desde 00:00 y comenzar juntas" aria-label="Reiniciar y sincronizar todas las pistas desde cero">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg>
+            <span>Sincronizar pistas</span>
+          </button>
           <span id="external-mixer-status" class="external-mixer-status" role="status">Carga ambas pistas para activar la mezcla.</span>
         </div>
         <div id="external-mix-save-state" class="external-mix-save-state" role="status" aria-live="polite"></div>
@@ -380,6 +409,7 @@
     <!-- REPRODUCTOR PRINCIPAL -->
     <div class="player-card" id="player-card">
       <div class="player-bg-fluid" id="player-bg-fluid"></div>
+      <div id="gt-player-cover-ambient-bg" class="gt-player-cover-ambient-bg" aria-hidden="true"></div>
 
       <!-- X accesible cuando el reproductor se expande en la interfaz celular. -->
       <button id="btn-close-mobile-player" class="mobile-player-close-btn" type="button"
@@ -400,13 +430,20 @@
         <button id="btn-vm-toggle" class="text-btn player-tool-btn" type="button" data-ui-tooltip="Voz y música" aria-label="Abrir controles de voz y música">
           <svg class="player-tool-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5v1.2a6.5 6.5 0 0 0 13 0v-1.2M12 18.2v3.3M8.5 21.5h7"/><path d="M3 6v3M21 6v3"/></svg>
         </button>
+        <button id="btn-queue-toggle" class="text-btn player-tool-btn" type="button" data-ui-tooltip="Cola de reproducción" aria-label="Abrir cola de reproducción" aria-expanded="false" aria-controls="playback-queue-panel">
+          <svg class="player-tool-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h12M4 10h12M4 15h7"/><path d="m16 14 4 4-4 4"/><path d="M20 18H9"/></svg>
+        </button>
         <span id="sleep-timer-badge" class="timer-badge hidden">00:00</span>
       </div>
 
-      <div class="cover-container" id="cover-container">
-        <img src="https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=500&q=80" alt="Carátula" id="cover">
+      <div class="player-cover-visualizer-row" id="player-cover-visualizer-row">
+        <div class="cover-container" id="cover-container">
+          <img src="https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=500&q=80" alt="Carátula" id="cover">
+        </div>
+        <!-- El canvas se mueve al slot de visualizador en las vistas completas; vuelve aquí en PC normal. -->
+        <span id="player-visualizer-origin" class="player-visualizer-origin" aria-hidden="true"></span>
+        <canvas id="player-visualizer" class="player-visualizer hidden" aria-label="Visualizador de audio" role="img"></canvas>
       </div>
-      <canvas id="player-visualizer" class="player-visualizer hidden"></canvas>
       <div id="youtube-player-host" class="youtube-player-host" aria-hidden="true"></div>
 
       <div class="song-info">
@@ -415,6 +452,8 @@
           <h3 id="artist">Sube tus archivos MP3</h3>
         </div>
       </div>
+
+      <div id="player-visualizer-slot" class="player-visualizer-slot" aria-label="Visualizador de audio"></div>
 
       <div class="progress-container" id="progress-container">
         <div class="progress-bar" id="progress"></div>
@@ -443,6 +482,10 @@
         </button>
         <button id="loop" class="icon-btn" data-ui-tooltip="Repetir" aria-label="Repetir">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <span id="loop-one-badge" class="loop-one-badge" aria-hidden="true" hidden>1</span>
+        </button>
+        <button id="btn-ab-repeat" class="icon-btn ab-repeat-btn" type="button" data-ui-tooltip="Repetición A–B: marcar inicio" aria-label="Repetición A B: marcar inicio" aria-pressed="false">
+          <span id="ab-repeat-label">A–B</span><small id="ab-repeat-state" aria-hidden="true"></small>
         </button>
         <button id="btn-fav" class="icon-btn fav-btn" title="Me gusta">
           <svg id="fav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l8.72-8.72 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
@@ -474,6 +517,9 @@
         <button id="mobile-player-vm" type="button" class="mobile-player-action" title="Voz / Música" aria-label="Voz / Música">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
         </button>
+        <button id="mobile-player-queue" type="button" class="mobile-player-action" title="Cola de reproducción" aria-label="Cola de reproducción" aria-expanded="false" aria-controls="playback-queue-panel">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h12M4 10h12M4 15h7"/><path d="m16 14 4 4-4 4"/><path d="M20 18H9"/></svg>
+        </button>
       </div>
 
     </div>
@@ -486,9 +532,11 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
           </button>
           <button class="nav-btn active" data-tab="all-songs">Canciones</button>
-          <button class="nav-btn" data-tab="playlists">Playlists</button>
           <button class="nav-btn" data-tab="favorites">Me Gusta</button>
           <button id="btn-open-hidden" class="nav-btn nav-btn-hidden-files library-tools-hidden-btn" type="button" title="Archivos y músicas ocultas" aria-label="Abrir archivos y músicas ocultas" aria-pressed="false">Ocultos</button>
+        <button id="btn-playlists-open" class="nav-btn library-playlists-trigger" data-tab="playlists" type="button" title="Abrir playlists" aria-label="Abrir playlists" aria-pressed="false">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h13M4 10h13M4 15h8"/><path d="M17 15v6m-3-3h6"/></svg><span>Playlists</span>
+        </button>
           <button id="btn-library-sort-toggle" class="library-sort-toggle-btn" type="button" title="Ordenar biblioteca" aria-label="Abrir opciones para ordenar la biblioteca" aria-expanded="false" aria-controls="library-sort-popover">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/><path d="m17 3 3 3-3 3"/></svg><span>Ordenar</span>
           </button>
@@ -509,9 +557,31 @@
               </select>
               <span class="library-sort-hint" id="library-sort-hint" aria-live="polite"></span>
             </div>
+            <div class="library-sort-filter-heading">Filtrar canciones por metadatos</div>
+            <div id="library-metadata-filters" class="library-metadata-filters" role="group" aria-label="Filtrar biblioteca por metadatos">
+        <label><span>Artista</span><select id="library-filter-artist" aria-label="Filtrar por artista"><option value="">Todos</option></select></label>
+        <label><span>Género</span><select id="library-filter-genre" aria-label="Filtrar por género"><option value="">Todos</option></select></label>
+        <label><span>Álbum</span><select id="library-filter-album" aria-label="Filtrar por álbum"><option value="">Todos</option></select></label>
+        <label><span>Año</span><select id="library-filter-year" aria-label="Filtrar por año"><option value="">Todos</option></select></label>
+        <label><span>Versión</span><select id="library-filter-version" aria-label="Filtrar por versión"><option value="">Todas</option></select></label>
+        <label><span>Formato</span><select id="library-filter-format" aria-label="Filtrar por formato"><option value="">Todos</option></select></label>
+        <label><span>Duración</span><select id="library-filter-duration" aria-label="Filtrar por duración"><option value="">Todas</option></select></label>
+      </div>
+            <div class="library-sort-footer">
+              <button id="btn-library-find-duplicates" class="action-btn library-duplicates-trigger" type="button">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="13" height="13" rx="2"/><path d="M8 8h13v13H8z"/></svg>
+                Revisar posibles duplicados
+              </button>
+            </div>
           </div>
         </div>
-        <button id="btn-create-playlist" class="action-btn hidden">+ Crear Playlist</button>
+        <div class="mobile-library-actions" role="group" aria-label="Acciones rápidas de biblioteca móvil">
+          <button id="mobile-library-add" type="button" title="Añadir música" aria-label="Añadir música"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>Añadir</span></button>
+          <button id="mobile-library-sort" type="button" title="Ordenar y filtrar biblioteca" aria-label="Ordenar y filtrar biblioteca"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M7 12h10M10 18h4"/><path d="m17 3 3 3-3 3"/></svg><span>Ordenar</span></button>
+          <button id="mobile-library-view" type="button" title="Cambiar tamaño de las canciones" aria-label="Cambiar tamaño de las canciones"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Vista</span></button>
+        </div>
+        <button id="btn-create-playlist" class="action-btn hidden">＋ Nueva playlist</button>
+        <span id="btn-playlists-desktop-anchor" hidden aria-hidden="true"></span>
         <button id="btn-open-associated-files" class="icon-btn library-associated-trigger" type="button" title="Herramientas de canción" aria-label="Abrir herramientas de canción">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
         </button>
@@ -533,14 +603,26 @@
 
       <!-- Cabecera dinámica de Playlist -->
       <div id="playlist-view-header" class="playlist-view-header hidden">
-        <div class="playlist-cover-wrapper">
-          <img id="playlist-view-cover" src="https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=500&q=80" alt="Playlist Cover">
+        <div class="playlist-header-identity">
+          <div class="playlist-cover-wrapper">
+            <img id="playlist-view-cover" src="https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=500&q=80" alt="Portada de playlist">
+          </div>
+          <div class="playlist-header-title-wrap">
+            <span class="playlist-header-kicker">PLAYLIST LOCAL</span>
+            <h3 id="playlist-view-title">Nombre Playlist</h3>
+          </div>
         </div>
-        <h3 id="playlist-view-title">Nombre Playlist</h3>
         <div class="playlist-header-actions">
-          <button id="btn-play-playlist" class="action-btn">▶ Reproducir</button>
-          <button id="btn-rename-playlist" class="action-btn">Renombrar</button>
-          <button id="btn-delete-playlist" class="action-btn-danger">Eliminar Playlist</button>
+          <button id="btn-play-playlist" class="action-btn playlist-action-primary" type="button">▶ Reproducir</button>
+          <button id="btn-add-playlist-songs" class="action-btn" type="button">＋ Añadir música</button>
+          <button id="btn-save-playlist-current" class="action-btn" type="button">Guardar</button>
+          <button id="btn-rename-playlist" class="action-btn" type="button">Renombrar</button>
+          <details class="playlist-more-actions">
+            <summary class="playlist-more-trigger" aria-label="Más opciones de playlist" title="Más opciones">•••</summary>
+            <div class="playlist-more-menu">
+              <button id="btn-delete-playlist" class="action-btn-danger" type="button">Eliminar playlist…</button>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -550,6 +632,21 @@
         </ul>
       </div>
     </div>
+
+    <!-- B106.1 T1 Bugfix: contenedor flotante transparente sobre el reproductor en Vista completa PC. -->
+    <div id="gt-pc-theater-tool-dock" class="gt-pc-theater-tool-overlay" role="region" aria-label="Ventanas de herramientas superpuestas al reproductor" aria-live="off" aria-hidden="true"></div>
+
+    <!-- B107: portal móvil separado para herramientas flotantes sobre el reproductor expandido. -->
+    <div id="gt-mobile-fullplayer-tool-dock" class="gt-mobile-fullplayer-tool-overlay" role="region" aria-label="Herramientas del reproductor móvil" aria-live="off" aria-hidden="true"></div>
+
+    <section id="playback-queue-panel" class="eq-panel playback-queue-panel hidden" popover="manual" role="dialog" aria-label="Cola de reproducción" aria-hidden="true">
+          <div class="eq-header playback-queue-header">
+            <div><strong>Cola de reproducción</strong><small id="playback-queue-count">0 próximas canciones</small></div>
+            <button id="btn-queue-close" class="icon-btn" type="button" aria-label="Cerrar cola" title="Cerrar cola">×</button>
+          </div>
+          <div id="playback-queue-current" class="playback-queue-current">No hay una canción en reproducción.</div>
+          <ol id="playback-queue-list" class="playback-queue-list"><li class="empty-msg">Las próximas canciones del orden de reproducción aparecerán aquí automáticamente cuando inicies una canción.</li></ol>
+        </section>
 
   </div>
 
@@ -579,15 +676,48 @@
             <span class="track-tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h4M8 16h8"/><path d="m16 11 2 2 3-4"/></svg></span>
             <span class="track-tool-copy"><strong>Optimización de letras</strong><small>Importar varios LRC o textos y asociarlos automáticamente por canción.</small></span><span class="track-tool-chevron" aria-hidden="true">›</span>
           </button>
-          <section class="track-tool-future-panel" aria-label="Más herramientas disponibles próximamente">
-            <div class="track-tool-future-heading"><span aria-hidden="true">＋</span><div><strong>Más herramientas</strong><small>Tres espacios preparados para futuras funciones.</small></div></div>
-            <div class="track-tool-future-slots">
-              <div class="track-tool-future-slot" aria-disabled="true"><span>01</span><small>Próximamente</small></div>
-              <div class="track-tool-future-slot" aria-disabled="true"><span>02</span><small>Próximamente</small></div>
-              <div class="track-tool-future-slot" aria-disabled="true"><span>03</span><small>Próximamente</small></div>
-            </div>
-          </section>
+          <button id="b98-open-song-markers" class="track-tool-card b98-track-tool-card" type="button">
+            <span class="track-tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v18M6 4h12l-3 4 3 4H6"/><circle cx="6" cy="19" r="2"/></svg></span>
+            <span class="track-tool-copy"><strong>Marcadores de canción</strong><small>Guardar puntos de tiempo y volver a ellos.</small></span><span class="track-tool-chevron" aria-hidden="true">›</span>
+          </button>
+          <button id="b98-open-stereo-monitor" class="track-tool-card b98-track-tool-card" type="button">
+            <span class="track-tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3l2-7 4 14 3-10 2 3h4"/><path d="M3 4v16M21 4v16"/></svg></span>
+            <span class="track-tool-copy"><strong>Monitor estéreo</strong><small>Medir la actividad real de los canales izquierdo y derecho.</small></span><span class="track-tool-chevron" aria-hidden="true">›</span>
+          </button>
+          <button id="b98-open-effects-chain" class="track-tool-card b98-track-tool-card" type="button">
+            <span class="track-tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="18" r="2"/></svg></span>
+            <span class="track-tool-copy"><strong>Cadena de efectos</strong><small>Activar, ordenar y guardar el procesamiento de audio.</small></span><span class="track-tool-chevron" aria-hidden="true">›</span>
+          </button>
         </div>
+        <section class="b98-track-tool-detail hidden" id="b98-song-markers-panel" aria-hidden="true" aria-labelledby="b98-song-markers-title">
+          <div class="b98-detail-header"><button type="button" class="b98-detail-back" data-b98-tools-back>‹ Herramientas</button><div><h4 id="b98-song-markers-title">Marcadores de canción</h4><small id="b98-markers-song-name">Selecciona una canción para guardar puntos.</small></div></div>
+          <div class="b98-marker-add-row"><input id="b98-marker-label" class="edit-title-input" maxlength="64" placeholder="Nombre del punto (opcional)" aria-label="Nombre del marcador"><button type="button" class="action-btn" id="b98-marker-add">Guardar posición actual</button></div>
+          <div id="b98-song-marker-list" class="b98-song-marker-list"><p class="empty-msg">Todavía no hay marcadores para esta canción.</p></div>
+          <p class="b98-tool-status" id="b98-marker-status" role="status" aria-live="polite">Los marcadores guardan únicamente el minuto y una etiqueta; no graban audio.</p>
+        </section>
+        <section class="b98-track-tool-detail hidden" id="b98-stereo-monitor-panel" aria-hidden="true" aria-labelledby="b98-stereo-monitor-title">
+          <div class="b98-detail-header"><button type="button" class="b98-detail-back" data-b98-tools-back>‹ Herramientas</button><div><h4 id="b98-stereo-monitor-title">Monitor estéreo</h4><small>Lectura de la señal que está reproduciendo Glasstrack.</small></div></div>
+          <div class="b98-stereo-monitor-status" id="b98-stereo-monitor-state" role="status">En espera. Reproduce una canción para ver los niveles.</div>
+          <div class="b98-stereo-channel-grid">
+            <div class="b98-stereo-channel"><div><strong>Izquierdo · L</strong><output id="b98-stereo-left-value">0%</output></div><div class="b98-stereo-meter"><span id="b98-stereo-left-fill"></span></div></div>
+            <div class="b98-stereo-channel"><div><strong>Derecho · R</strong><output id="b98-stereo-right-value">0%</output></div><div class="b98-stereo-meter"><span id="b98-stereo-right-fill"></span></div></div>
+          </div>
+          <div class="b98-stereo-summary"><span>Balance estimado</span><strong id="b98-stereo-balance">Centro</strong></div>
+          <p class="b98-tool-status">El monitor analiza una derivación silenciosa de la señal; no modifica el volumen ni el paneo.</p>
+        </section>
+        <section class="b98-track-tool-detail hidden" id="b98-effects-chain-panel" aria-hidden="true" aria-labelledby="b98-effects-chain-title">
+          <div class="b98-detail-header"><button type="button" class="b98-detail-back" data-b98-tools-back>‹ Herramientas</button><div><h4 id="b98-effects-chain-title">Motor DSP · Cadena de efectos</h4><small>Procesamiento por etapas con perfiles rápidos y orden personalizable.</small></div></div>
+          <div class="b100-dsp-presets" role="group" aria-label="Perfiles de procesamiento de audio">
+            <button type="button" data-b100-audio-preset="flat">Neutro</button>
+            <button type="button" data-b100-audio-preset="clean">Estudio limpio</button>
+            <button type="button" data-b100-audio-preset="warm">Cálido</button>
+            <button type="button" data-b100-audio-preset="vocal">Voz clara</button>
+            <button type="button" data-b100-audio-preset="open">Aire abierto</button>
+          </div>
+          <div id="b98-effects-chain-list" class="b98-effects-chain-list"></div>
+          <div class="b98-effects-save-actions"><button type="button" class="action-btn" id="b98-effects-save-song">Guardar para esta canción</button><button type="button" class="action-btn" id="b98-effects-save-global">Guardar como global</button></div>
+          <p class="b98-tool-status" id="b98-effects-chain-status" role="status" aria-live="polite">La cadena personalizada está apagada por defecto. Los perfiles solo activan procesamiento opcional; no modifican los archivos de audio.</p>
+        </section>
       </div>
     </div>
 
@@ -805,7 +935,7 @@
           <span class="account-progress-dot" data-progress-step="4"></span>
         </div>
         <section class="account-step active" data-account-step="1" id="account-step-1">
-          <div class="account-welcome-card"><span class="account-welcome-kicker">BIENVENIDO A GLASSTRACK PRO</span><h4 id="account-welcome-name">Hola, Invitado</h4><p id="account-welcome-message">Vamos a preparar tu perfil por primera vez.</p></div>
+          <div class="account-welcome-card"><span class="account-welcome-kicker">BIENVENIDO A Glasstrack</span><h4 id="account-welcome-name">Hola, Invitado</h4><p id="account-welcome-message">Vamos a preparar tu perfil por primera vez.</p></div>
           <label class="setting-item vertical account-field"><span class="setting-title">Nombre de usuario</span><input id="input-account-name" class="text-input" type="text" maxlength="24" placeholder="¿Cómo te llamas?" autocomplete="nickname"></label>
         </section>
         <section class="account-step" data-account-step="2" id="account-step-2">
@@ -848,6 +978,15 @@
     <div class="modal-window settings-window">
       <div class="modal-header">
         <h3 id="settings-title">Ajustes generales</h3>
+          <div class="gt-settings-search-wrap" id="gt-settings-search-wrap">
+            <div class="gt-settings-search-box">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+              <input id="gt-settings-search-input" type="text" inputmode="search" autocomplete="off" spellcheck="false" placeholder="Buscar un ajuste..." aria-label="Buscar en los ajustes">
+              <button type="button" id="gt-settings-search-clear" class="gt-settings-search-clear" aria-label="Limpiar búsqueda" hidden>×</button>
+            </div>
+            <span class="gt-settings-search-hint">Busca por nombre de opción o categoría</span>
+            <div id="gt-settings-search-results" class="gt-settings-search-results" role="listbox" aria-label="Resultados de búsqueda en ajustes" hidden></div>
+          </div>
         <button id="btn-close-settings" class="icon-btn" data-ui-tooltip="Cerrar ajustes" aria-label="Cerrar ajustes">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
@@ -856,7 +995,16 @@
       <div class="settings-slider-wrapper">
         <!-- VISTA PRINCIPAL DE CATEGORÍAS -->
         <div class="settings-panel settings-main-view" id="settings-main-view">
-          
+          <div class="setting-card-item" id="gt-settings-card-theme" data-target="sub-theme" aria-label="Abrir Tema y Diseño">
+            <div class="setting-card-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+            </div>
+            <div class="setting-card-content">
+              <span class="setting-card-title">Tema y Diseño</span>
+              <span class="setting-card-desc">Colores de controles y ventanas, fondos, cristal y tipografía</span>
+            </div>
+            <svg class="chevron-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+          </div>
           <div class="setting-card-item" data-target="sub-stats">
             <div class="setting-card-icon">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
@@ -868,25 +1016,24 @@
             <span class="badge-rank" id="stat-rank-badge">Principiante</span>
             <svg class="chevron-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
           </div>
-
-          <div class="setting-card-item" data-target="sub-theme">
-            <div class="setting-card-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
-            </div>
-            <div class="setting-card-content">
-              <span class="setting-card-title">Tema y Diseño</span>
-              <span class="setting-card-desc">Colores de controles y ventanas, fondos, cristal y tipografía</span>
-            </div>
-            <svg class="chevron-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
-          </div>
-
-          <div class="setting-card-item" data-target="sub-audio">
+<div class="setting-card-item" data-target="sub-audio">
             <div class="setting-card-icon">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
             </div>
             <div class="setting-card-content">
               <span class="setting-card-title">Audio Avanzado y Control</span>
               <span class="setting-card-desc">Volumen, velocidad, canales, balance y transiciones</span>
+            </div>
+            <svg class="chevron-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+          </div>
+
+          <div class="setting-card-item" data-target="sub-playback-advanced">
+            <div class="setting-card-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+            </div>
+            <div class="setting-card-content">
+              <span class="setting-card-title">Reproducción Avanzada</span>
+              <span class="setting-card-desc">Fundido, auto-pausa y guardado de posición</span>
             </div>
             <svg class="chevron-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
           </div>
@@ -941,7 +1088,7 @@
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
             </div>
             <div class="setting-card-content">
-              <span class="setting-card-title">Temporizador para dormir</span>
+              <span class="setting-card-title">Modo Descanso Musical</span>
               <span class="setting-card-desc" id="timer-status-desc">Desactivado</span>
             </div>
             <svg class="chevron-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
@@ -1013,17 +1160,20 @@
             <svg class="chevron-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
           </div>
 
-          <div class="setting-card-item" data-target="sub-playback-advanced">
+          
+
+
+
+          <div class="setting-card-item" data-target="sub-connect" id="gt-connect-settings-card">
             <div class="setting-card-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.3 10.8 16.7 6.2M7.3 13.2l9.4 4.6"/></svg>
             </div>
             <div class="setting-card-content">
-              <span class="setting-card-title">Reproducción Avanzada</span>
-              <span class="setting-card-desc">Fundido, auto-pausa y guardado de posición</span>
+              <span class="setting-card-title">Integraciones y conexiones</span>
+              <span class="setting-card-desc">Glasstrack Connect, Media Session, letras y controles externos</span>
             </div>
             <svg class="chevron-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
           </div>
-
 
           <div class="setting-card-item" id="btn-app-info">
             <div class="setting-card-icon">
@@ -1070,6 +1220,18 @@
             </div>
             <div class="setting-item">
               <div class="setting-info">
+                <span class="setting-title">Tiempo de esta sesión</span>
+                <span class="setting-desc" id="stat-session-time">0m 0s</span>
+              </div>
+            </div>
+            <div class="setting-item">
+              <div class="setting-info">
+                <span class="setting-title">Actividad de los últimos 7 días</span>
+                <span class="setting-desc" id="stat-week-time">0m 0s</span>
+              </div>
+            </div>
+            <div class="setting-item">
+              <div class="setting-info">
                 <span class="setting-title">Artista más escuchado</span>
                 <span class="setting-desc" id="stat-top-artist">-</span>
               </div>
@@ -1079,6 +1241,8 @@
               <div class="setting-info"><span class="setting-title">Top canciones</span></div>
             </div>
             <ul id="stat-top-songs" class="stat-top-list"></ul>
+            <button type="button" id="btn-toggle-listening-history" class="action-btn stats-history-toggle" aria-haspopup="dialog" aria-controls="modal-listening-history">Abrir historial completo</button>
+            
           </div>
         </div>
 
@@ -1090,10 +1254,10 @@
           <div class="sub-content">
             <div class="b31-section-label">Interfaz y adaptación</div>
 
-            <div class="setting-item">
+            <div class="setting-item gt-mobile-layout-temporarily-hidden" aria-hidden="true">
               <div class="setting-info">
                 <span class="setting-title">Modo Interfaz Celular</span>
-                <span class="setting-desc">Diseño vertical con barra inferior, optimizado para la experiencia móvil de Glasstrack Pro.</span>
+                <span class="setting-desc">Diseño vertical con barra inferior, optimizado para la experiencia móvil de Glasstrack.</span>
               </div>
               <label class="switch">
                 <input type="checkbox" id="toggle-mobile-layout">
@@ -1274,7 +1438,7 @@
                 <option value="'Press Start 2P', cursive">Press Start 2P (Pixel retro)</option>
               </select>
 
-              <div class="b32-font-preview" aria-live="polite">Aa — Glasstrack Pro</div>
+              <div class="b32-font-preview" aria-live="polite">Aa — Glasstrack</div>
 
               <label class="b32-setting-row">
                 <span>Tamaño general</span>
@@ -1488,6 +1652,46 @@
                   <span id="player-cover-intensity-val" class="setting-value-badge">100%</span>
                 </div>
               </label>
+
+              <div class="b31-subheading">Visualizador envolvente del Modo Cine · Aurora</div>
+              <label class="b31-check-row gt-cinema-ring-toggle-row">
+                <span>Activar ondas alrededor de la carátula</span>
+                <input type="checkbox" id="toggle-cinema-cover-ring">
+              </label>
+              <div id="cinema-cover-ring-quick-settings" class="gt-cinema-quick-ring-settings" hidden>
+                <p class="setting-desc-small" id="cinema-cover-ring-status">Desactivado por defecto. Al activarlo selecciona Aurora en Modo Cine y comparte el analizador de audio de Glasstrack; no utiliza micrófono.</p>
+                <label class="b31-control-row">
+                  <span>Forma de la carátula</span>
+                  <select id="cinema-ring-cover-shape" class="custom-select">
+                    <option value="square">Cuadrada</option>
+                    <option value="circle">Circular</option>
+                  </select>
+                </label>
+                <label class="b31-control-row">
+                  <span>Estilo del espectro</span>
+                  <select id="cinema-ring-quick-style" class="custom-select">
+                    <option value="bars">Barras alrededor</option>
+                    <option value="wave">Onda continua</option>
+                    <option value="dual">Doble espectro</option>
+                  </select>
+                </label>
+                <label class="b31-control-row">
+                  <span>Intensidad</span>
+                  <div class="range-with-value b31-range">
+                    <input type="range" id="cinema-ring-quick-intensity" min="15" max="100" step="1" value="72">
+                    <span class="setting-value-badge" id="cinema-ring-quick-intensity-value">72%</span>
+                  </div>
+                </label>
+                <label class="b31-control-row">
+                  <span>Separación alrededor de la carátula</span>
+                  <div class="range-with-value b31-range">
+                    <input type="range" id="cinema-ring-quick-gap" min="8" max="48" step="1" value="24">
+                    <span class="setting-value-badge" id="cinema-ring-quick-gap-value">24 px</span>
+                  </div>
+                </label>
+                <button type="button" class="menu-opt-btn" id="btn-open-aurora-theme-settings">Abrir ajustes avanzados de Aurora</button>
+              </div>
+              <p class="setting-desc-small">Este visualizador pertenece al tema Aurora de Modo Cine. Permanece apagado hasta que lo actives; al encenderlo, Aurora se selecciona automáticamente.</p>
             </div>
 
             <!-- B88: editor de distribución aislado de la biblioteca y sus datos. -->
@@ -1495,6 +1699,26 @@
               <div class="setting-info">
                 <span class="setting-title" id="gt-layout-editor-title">Personalizar distribución</span>
                 <span class="setting-desc">Ajusta la posición y el tamaño del reproductor y la biblioteca. En PC puedes elegir una barra horizontal compacta fijada al borde inferior, con los mismos controles de reproducción. La vista previa no guarda nada hasta que pulses Aplicar y guardar.</span>
+              </div>
+              <div class="gt-settings-entry-setting" aria-labelledby="gt-settings-entry-side-label">
+                <div class="gt-settings-entry-copy">
+                  <span class="setting-title" id="gt-settings-entry-side-label">Entrada del panel de Ajustes tipo tablet</span>
+                  <span class="setting-desc">Elige desde qué lado entra el panel de detalle al abrir una categoría. Esta opción solo cambia la animación del menú de Ajustes para PC.</span>
+                </div>
+                <select id="gt-settings-entry-side" class="custom-select" aria-label="Lado de entrada del panel de Ajustes">
+                  <option value="right">Desde la derecha</option>
+                  <option value="left">Desde la izquierda</option>
+                </select>
+              </div>
+              <div class="gt-settings-entry-setting" aria-labelledby="gt-settings-tablet-mode-label">
+                <div class="gt-settings-entry-copy">
+                  <span class="setting-title" id="gt-settings-tablet-mode-label">Usar menú de Ajustes tipo tablet</span>
+                  <span class="setting-desc">Activado por defecto. Si lo desactivas, Ajustes vuelve a la presentación clásica. Cuando está activo, el panel conserva su animación de entrada y salida.</span>
+                </div>
+                <label class="switch" aria-label="Activar menú de Ajustes tipo tablet">
+                  <input type="checkbox" id="gt-settings-tablet-mode-toggle" checked>
+                  <span class="slider"></span>
+                </label>
               </div>
               <div class="gt-layout-device-switch" role="group" aria-label="Dispositivo que se va a personalizar">
                 <button type="button" class="gt-layout-device active" data-layout-device="desktop" aria-pressed="true">PC / escritorio</button>
@@ -1572,6 +1796,27 @@
               <button id="btn-reset-advanced-personalization" class="menu-opt-btn b32-reset-advanced" type="button">Restablecer opciones avanzadas</button>
               <span class="setting-desc b32-reset-hint">Devuelve la personalización avanzada de B31 a la apariencia normal sin borrar cuentas, canciones ni letras.</span>
             </div>
+            <div class="b31-section-label">Recuperación visual</div>
+            <div class="setting-item gt-animation-reset-item">
+              <div class="setting-info">
+                <span class="setting-title">Restablecer animaciones</span>
+                <span class="setting-desc">Restaura giros, estrellas, partículas y movimientos visuales del reproductor y del Ambiente Musical Adaptativo. No borra cuentas, canciones, carátulas, biblioteca, estadísticas ni otros ajustes.</span>
+              </div>
+              <button type="button" id="btn-reset-animations" class="action-btn">Restablecer</button>
+            </div>
+
+            <!-- B107.5: fondo ambiental independiente. No añade una biblioteca de visualizadores. -->
+            <section class="setting-item vertical gt-audio-bg-settings" aria-labelledby="gt-audio-bg-heading">
+              <div class="setting-info">
+                <span class="setting-title" id="gt-audio-bg-heading">Fondo ambiental de carátula</span>
+                <span class="setting-desc">Añade al reproductor completo móvil una capa interna con la carátula actual difuminada y un movimiento lento. Permanece detrás de las letras y los controles, sin añadir visualizadores ni efectos de aurora.</span>
+              </div>
+              <label class="b31-check-row">
+                <span>Fondo difuminado y giratorio en reproductor completo móvil</span>
+                <input type="checkbox" id="gt-audio-cover-bg-toggle" checked>
+              </label>
+            </section>
+
           </div>
         </div>
 
@@ -1582,16 +1827,7 @@
           </button>
           <div class="sub-content">
             <div class="b31-section-label">Nivel y velocidad</div>
-            <div class="setting-item">
-              <div class="setting-info">
-                <span class="setting-title">Normalización de Volumen</span>
-                <span class="setting-desc">Iguala automáticamente el volumen entre canciones distintas.</span>
-              </div>
-              <label class="switch">
-                <input type="checkbox" id="toggle-normalize-volume">
-                <span class="slider"></span>
-              </label>
-            </div>
+            
 
             <div class="setting-item vertical">
               <span class="setting-title">Velocidad de reproducción</span>
@@ -1612,6 +1848,60 @@
                 </span>
               </div>
             </div>
+
+            <div class="b31-section-label">Cancelación de ruido · prototipo experimental</div>
+            <section class="gt-noise-proto-card" id="gt-noise-prototype" aria-labelledby="gt-noise-proto-title">
+              <div class="gt-noise-proto-heading">
+                <div class="gt-noise-proto-heading-main">
+                  <span class="gt-noise-proto-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg>
+                  </span>
+                  <div class="gt-noise-proto-title-wrap">
+                    <strong id="gt-noise-proto-title">Análisis ambiental en tiempo real</strong>
+                    <span class="gt-noise-proto-subtitle">Captura independiente de la reproducción musical</span>
+                  </div>
+                </div>
+                <span class="gt-noise-proto-badge">B95 · EXPERIMENTAL</span>
+              </div>
+
+              <p class="gt-noise-proto-description">El micrófono mide la señal del entorno mientras Glasstrack permanece abierto. La captura no se mezcla con la música ni se envía a los altavoces.</p>
+
+              <div class="gt-noise-proto-level-label">Sensibilidad del análisis</div>
+              <div class="gt-noise-proto-levels" role="group" aria-label="Sensibilidad del análisis ambiental">
+                <button type="button" class="gt-noise-level-button is-selected" id="gt-noise-level-50" data-noise-level="50" aria-pressed="true">
+                  <span class="gt-noise-level-percent">50%</span>
+                  <span class="gt-noise-level-caption">Respuesta estable</span>
+                </button>
+                <button type="button" class="gt-noise-level-button" id="gt-noise-level-100" data-noise-level="100" aria-pressed="false">
+                  <span class="gt-noise-level-percent">100%</span>
+                  <span class="gt-noise-level-caption">Respuesta rápida</span>
+                </button>
+              </div>
+
+              <div class="gt-noise-meter-block">
+                <div class="gt-noise-meter-heading">
+                  <span>Nivel de señal del micrófono (relativo)</span>
+                  <output id="gt-noise-level-value">—</output>
+                </div>
+                <div class="gt-noise-meter-track" id="gt-noise-meter" role="progressbar" aria-label="Nivel relativo de entrada del micrófono" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                  <span id="gt-noise-meter-fill" class="gt-noise-meter-fill"></span>
+                </div>
+              </div>
+
+              <div class="gt-noise-proto-actions">
+                <button type="button" class="gt-noise-action-button gt-noise-start-button" id="gt-noise-start">Activar micrófono</button>
+                <button type="button" class="gt-noise-action-button gt-noise-stop-button" id="gt-noise-stop" disabled>Desactivar</button>
+              </div>
+
+              <p class="gt-noise-proto-status" id="gt-noise-status" role="status" aria-live="polite">
+                <span class="gt-noise-status-dot" aria-hidden="true"></span>
+                <span id="gt-noise-status-text">Micrófono apagado. Se solicitará permiso solo al activarlo.</span>
+              </p>
+
+              <div class="gt-noise-proto-limit" role="note">
+                <strong>Alcance real de B95:</strong> esta primera etapa captura y analiza el ruido ambiental; todavía no emite una onda antirruido ni reduce físicamente el sonido que llega al oído. Los valores 50% y 100% ajustan la respuesta del medidor, no representan un porcentaje de cancelación. La cancelación acústica activa requiere calibración de micrófonos, altavoces, posición y latencia que el navegador no puede garantizar.
+              </div>
+            </section>
 
             <div class="b31-section-label">Canales y protección auditiva</div>
             <div class="setting-item">
@@ -1653,40 +1943,44 @@
                 </div>
               </div>
             </div>
-
-            <div class="b31-section-label">Continuidad y transiciones</div>
+            <div class="b31-section-label">Controles del dispositivo</div>
             <div class="setting-item">
               <div class="setting-info">
-                <span class="setting-title">Reproducir junto a otras apps</span>
-                <span class="setting-desc">Permite mantener la música en segundo plano</span>
+                <span class="setting-title">Control con Teclas Multimedia</span>
+                <span class="setting-desc">Permite controlar con Fn + F7 / Teclas del teclado</span>
               </div>
               <label class="switch">
-                <input type="checkbox" id="toggle-bg-play" checked>
+                <input type="checkbox" id="toggle-media-keys" checked>
                 <span class="slider"></span>
               </label>
             </div>
 
-            <div class="setting-item">
-              <div class="setting-info">
-                <span class="setting-title">Reproducción sin pausa (Gapless)</span>
-                <span class="setting-desc">Elimina los silencios muertos entre temas</span>
+            <section class="b98-device-profile-card" id="b98-device-profile-card" aria-labelledby="b98-device-profile-title">
+              <div class="b98-tool-section-heading">
+                <strong id="b98-device-profile-title">Perfiles de salida de audio</strong>
+                <small>Guarda ecualizador, balance y ajustes para cada salida reconocida.</small>
               </div>
-              <label class="switch">
-                <input type="checkbox" id="toggle-gapless" checked>
-                <span class="slider"></span>
-              </label>
-            </div>
-
-            <div class="setting-item">
-              <div class="setting-info">
-                <span class="setting-title">Efecto Crossfade</span>
-                <span class="setting-desc">Transición con fundido entre pistas</span>
+              <label class="b98-field-label" for="b98-audio-output-select">Dispositivo de salida disponible</label>
+              <select id="b98-audio-output-select" class="custom-select" aria-label="Dispositivo de salida de audio">
+                <option value="">Salida predeterminada del sistema</option>
+              </select>
+              <div class="b98-device-actions">
+                <button type="button" class="action-btn" id="b98-device-refresh">Detectar salidas</button>
+                <button type="button" class="action-btn" id="b98-device-choose">Elegir salida del navegador</button>
+                <button type="button" class="action-btn" id="b98-device-apply">Aplicar salida</button>
               </div>
-              <label class="switch">
-                <input type="checkbox" id="toggle-crossfade" checked>
-                <span class="slider"></span>
-              </label>
-            </div>
+              <div class="b98-device-profile-save-row">
+                <input type="text" id="b98-device-profile-name" class="edit-title-input" maxlength="48" placeholder="Nombre del perfil (ej. Audífonos)" aria-label="Nombre del perfil de dispositivo">
+                <button type="button" class="action-btn" id="b98-device-profile-save">Guardar perfil</button>
+              </div>
+              <label class="b98-field-label" for="b98-device-profile-select">Perfiles guardados</label>
+              <div class="b98-device-actions">
+                <select id="b98-device-profile-select" class="custom-select" aria-label="Perfiles de dispositivo guardados"><option value="">Sin perfiles guardados</option></select>
+                <button type="button" class="action-btn" id="b98-device-profile-apply">Aplicar perfil</button>
+                <button type="button" class="action-btn-danger" id="b98-device-profile-delete">Eliminar perfil</button>
+              </div>
+              <p class="b98-tool-status" id="b98-device-profile-status" role="status" aria-live="polite">La detección depende de los permisos y capacidades del navegador. Puedes guardar un perfil manual aunque no se pueda cambiar la salida desde Glasstrack.</p>
+            </section>
           </div>
         </div>
 
@@ -1755,6 +2049,61 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg> Volver
           </button>
           <div class="sub-content">
+            <section class="cinema-theme-manager" id="cinema-theme-manager" aria-labelledby="cinema-theme-manager-title">
+              <div class="cinema-theme-manager-heading">
+                <div>
+                  <span class="setting-title" id="cinema-theme-manager-title">Temas visuales de Modo Cine</span>
+                  <span class="setting-desc">Cada tema tiene una composición y una configuración independientes. El Modo Cine original permanece intacto.</span>
+                </div>
+                <span class="cinema-theme-count">8 temas + original</span>
+              </div>
+              <div class="cinema-theme-grid" id="cinema-theme-grid" role="group" aria-label="Seleccionar uno de los ocho temas visuales o el Modo Cine original">
+                <button type="button" class="cinema-theme-card" data-cinema-theme-select="original" aria-pressed="true">
+                  <span class="cinema-theme-preview preview-original"><i class="preview-cover"></i><i class="preview-lines"><b></b><b></b><b></b></i><i class="preview-controls"><b></b><b></b><b></b></i></span>
+                  <strong>Modo Cine original</strong><small>Diseño actual, sin cambios</small>
+                </button>
+                <button type="button" class="cinema-theme-card" data-cinema-theme-select="cinematic-classic" aria-pressed="false">
+                  <span class="cinema-theme-preview preview-classic"><i class="preview-cover preview-cover-small"></i><i class="preview-cover"></i><i class="preview-cover preview-cover-small"></i><i class="preview-lines"><b></b><b></b><b></b></i></span>
+                  <strong>01 · Cinematic Classic</strong><small>Carrusel de tres carátulas</small>
+                </button>
+                <button type="button" class="cinema-theme-card" data-cinema-theme-select="neon-glow" aria-pressed="false">
+                  <span class="cinema-theme-preview preview-neon"><i class="preview-cover"></i><i class="preview-lines"><b></b><b></b><b></b></i><i class="preview-controls"><b></b><b></b><b></b></i></span>
+                  <strong>02 · Neon Glow</strong><small>Luces y resplandor neon</small>
+                </button>
+                <button type="button" class="cinema-theme-card" data-cinema-theme-select="aurora" aria-pressed="false">
+                  <span class="cinema-theme-preview preview-aurora"><i class="preview-cover preview-cover-ring"></i><i class="preview-lines"><b></b><b></b><b></b></i><i class="preview-controls"><b></b><b></b><b></b></i></span>
+                  <strong>03 · Aurora</strong><small>Ambiente y espectro envolvente</small>
+                </button>
+                <button type="button" class="cinema-theme-card" data-cinema-theme-select="minimal-focus" aria-pressed="false">
+                  <span class="cinema-theme-preview preview-minimal"><i class="preview-cover preview-cover-tiny"></i><i class="preview-lines"><b></b><b></b><b></b><b></b></i><i class="preview-controls preview-controls-bottom"><b></b><b></b><b></b></i></span>
+                  <strong>04 · Minimal Focus</strong><small>Letras protagonistas y controles abajo</small>
+                </button>
+                <button type="button" class="cinema-theme-card" data-cinema-theme-select="karaoke-stage" aria-pressed="false">
+                  <span class="cinema-theme-preview preview-karaoke"><i class="preview-cover"></i><i class="preview-lines"><b></b><b></b><b></b></i><i class="preview-controls"><b></b><b></b><b></b></i></span>
+                  <strong>05 · Karaoke Stage</strong><small>Escenario y palabra activa</small>
+                </button>
+                <button type="button" class="cinema-theme-card" data-cinema-theme-select="glass-wave" aria-pressed="false">
+                  <span class="cinema-theme-preview preview-glass"><i class="preview-cover"></i><i class="preview-lines"><b></b><b></b><b></b></i><i class="preview-controls"><b></b><b></b><b></b></i></span>
+                  <strong>06 · Glass Wave</strong><small>Paneles de cristal</small>
+                </button>
+                <button type="button" class="cinema-theme-card" data-cinema-theme-select="monochrome" aria-pressed="false">
+                  <span class="cinema-theme-preview preview-mono"><i class="preview-cover"></i><i class="preview-lines"><b></b><b></b><b></b></i><i class="preview-controls"><b></b><b></b><b></b></i></span>
+                  <strong>07 · Monochrome</strong><small>Blanco, negro y contraste</small>
+                </button>
+                <button type="button" class="cinema-theme-card" data-cinema-theme-select="cover-ambient" aria-pressed="false">
+                  <span class="cinema-theme-preview preview-ambient"><i class="preview-cover"></i><i class="preview-lines"><b></b><b></b><b></b></i><i class="preview-controls"><b></b><b></b><b></b></i></span>
+                  <strong>08 · Cover Ambient</strong><small>Carátula como fondo ambiental</small>
+                </button>
+              </div>
+              <div class="cinema-theme-customizer" id="cinema-theme-customizer" aria-live="polite">
+                <div class="cinema-theme-customizer-head">
+                  <div><strong id="cinema-theme-customizer-title">Modo Cine original</strong><span id="cinema-theme-customizer-description">Las opciones originales de Modo Cine siguen disponibles debajo.</span></div>
+                  <button type="button" class="action-btn cinema-theme-reset-btn" id="btn-cinema-theme-reset">Restablecer este tema</button>
+                </div>
+                <div class="cinema-theme-customizer-grid" id="cinema-theme-controls"></div>
+              </div>
+            </section>
+
             <div class="setting-item">
               <div class="setting-info">
                 <span class="setting-title">Barra de Tiempo en Modo Cine</span>
@@ -1855,7 +2204,7 @@
         
 
 
-        <!-- Sub-panel: Personalizar Modo Estilo / Modo Visual -->
+        <!-- Sub-panel: Personalizar Modo Estilo / Modo Estilo -->
         <div class="settings-panel settings-sub-panel visual-style-settings-panel" id="sub-visual-style-settings">
           <button class="btn-sub-back" type="button">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg> Volver
@@ -1863,7 +2212,7 @@
           <div class="sub-content">
             <div class="visual-style-settings-intro">
               <span class="setting-title">Personalizar Modo Estilo</span>
-              <span class="setting-desc">Controla cada elemento del Modo Visual sin cambiar el reproductor normal.</span>
+              <span class="setting-desc">Controla cada elemento del Modo Estilo sin cambiar el reproductor normal.</span>
             </div>
 
             <div class="setting-item visual-yuki-mode-setting">
@@ -1879,7 +2228,7 @@
 
             <div class="visual-yuki-setting-note">
               <span class="setting-title">Presentación Yuki</span>
-              <span class="setting-desc">Reutiliza el fondo de imagen o vídeo seleccionado en Glasstrack y conserva la carátula de la canción al frente, también con fuentes de YouTube. El Modo Visual normal permanece independiente; la firma y el emblema decorativo se muestran por defecto y puedes añadir tu propio personaje desde Sticker.</span>
+              <span class="setting-desc">Reutiliza el fondo de imagen o vídeo seleccionado en Glasstrack y conserva la carátula de la canción al frente, también con fuentes de YouTube. El Modo Estilo normal permanece independiente; la firma y el emblema decorativo se muestran por defecto y puedes añadir tu propio personaje desde Sticker.</span>
             </div>
 
             <div class="visual-yuki-options-title">
@@ -2046,7 +2395,7 @@
             <div class="setting-item">
               <div class="setting-info">
                 <span class="setting-title">Sticker PNG / GIF transparente</span>
-                <span class="setting-desc">Añade un personaje, muñeco o decoración transparente al Modo Visual.</span>
+                <span class="setting-desc">Añade un personaje, muñeco o decoración transparente al Modo Estilo.</span>
               </div>
               <label class="switch"><input type="checkbox" id="visual-setting-sticker-enabled"><span class="slider"></span></label>
             </div>
@@ -2068,7 +2417,7 @@
             <div class="setting-item vertical">
               <div class="setting-info">
                 <span class="setting-title">Posición del sticker</span>
-                <span class="setting-desc">Elige dónde aparece dentro del Modo Visual.</span>
+                <span class="setting-desc">Elige dónde aparece dentro del Modo Estilo.</span>
               </div>
               <select id="visual-setting-sticker-position" class="custom-select">
                 <option value="progress-top">Encima de la barra de música</option>
@@ -2163,6 +2512,22 @@
               </div>
             </div>
 
+            <section class="b97-performance-diagnostics" aria-labelledby="b97-performance-diagnostics-title">
+              <div class="b97-performance-diagnostics-heading">
+                <div>
+                  <span class="setting-title" id="b97-performance-diagnostics-title">Diagnóstico de fluidez</span>
+                  <p class="setting-desc">Mide durante unos segundos la respuesta visual de esta pestaña, sin cambiar tu perfil de rendimiento.</p>
+                </div>
+                <button type="button" class="action-btn b97-performance-test-button" id="b97-run-performance-test">Medir fluidez</button>
+              </div>
+              <div class="b97-performance-metrics" aria-live="polite">
+                <div class="b97-performance-metric"><span>FPS medidos</span><strong id="b97-performance-fps">—</strong></div>
+                <div class="b97-performance-metric"><span>Tiempo medio por fotograma</span><strong id="b97-performance-frame-time">—</strong></div>
+                <div class="b97-performance-metric"><span>Fotogramas lentos</span><strong id="b97-performance-slow-frames">—</strong></div>
+              </div>
+              <p class="b97-performance-status" id="b97-performance-status" role="status">La prueba aún no se ha ejecutado. No mide el uso de CPU ni certifica el rendimiento del audio.</p>
+            </section>
+
             <div class="setting-item">
               <div class="setting-info">
                 <span class="setting-title">Efectos de Sonido (SFX)</span>
@@ -2176,20 +2541,56 @@
           </div>
         </div>
 
-        <!-- Sub-panel: Temporizador para dormir -->
+        <!-- B97: Modo Descanso Musical -->
         <div class="settings-panel settings-sub-panel" id="sub-timer">
-          <button class="btn-sub-back">
+          <button class="btn-sub-back" type="button">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg> Volver
           </button>
-          <div class="sub-content">
-            <span class="setting-title">Programar apagado automático</span>
-            <span class="setting-desc" style="margin-bottom: 12px; display:block;">La música se pausará al concluir la cuenta regresiva.</span>
-            <div class="timer-options-grid">
-              <button class="timer-btn" data-minutes="15">15 Minutos</button>
-              <button class="timer-btn" data-minutes="30">30 Minutos</button>
-              <button class="timer-btn" data-minutes="60">60 Minutos</button>
-              <button class="timer-btn danger" data-minutes="0">Apagar Temporizador</button>
+          <div class="sub-content sleep-mode-content">
+            <div class="b31-section-label">Modo Descanso Musical</div>
+            <span class="setting-title">Programa cómo termina tu sesión</span>
+            <span class="setting-desc sleep-mode-intro">Elige una duración, deja que termine la canción actual o suaviza el volumen antes de pausar. Puedes cancelar el programa en cualquier momento.</span>
+
+            <div class="sleep-mode-block">
+              <span class="setting-title">Temporizador rápido</span>
+              <div class="timer-options-grid">
+                <button class="timer-btn" type="button" data-minutes="15">15 minutos</button>
+                <button class="timer-btn" type="button" data-minutes="30">30 minutos</button>
+                <button class="timer-btn" type="button" data-minutes="60">60 minutos</button>
+                <button class="timer-btn" type="button" data-minutes="90">90 minutos</button>
+                <button class="timer-btn danger" type="button" data-minutes="0">Apagar temporizador</button>
+              </div>
             </div>
+
+            <div class="setting-item vertical sleep-custom-timer">
+              <label class="setting-title" for="sleep-custom-minutes">Duración personalizada</label>
+              <span class="setting-desc">Establece entre 1 y 480 minutos.</span>
+              <div class="sleep-custom-row">
+                <input id="sleep-custom-minutes" type="number" min="1" max="480" step="1" value="45" inputmode="numeric" aria-label="Minutos para el temporizador personalizado">
+                <button id="btn-start-custom-sleep-timer" class="action-btn" type="button">Iniciar</button>
+              </div>
+            </div>
+
+            <div class="setting-item vertical advanced-echo-setting sleep-fade-setting">
+              <label for="sleep-fade-duration" class="setting-title">Desvanecimiento al finalizar</label>
+              <span class="setting-desc">Cuando vence un temporizador, reduce gradualmente el volumen antes de pausar. El nivel elegido se restaura para la próxima reproducción.</span>
+              <select id="sleep-fade-duration" class="custom-select">
+                <option value="0">Sin desvanecimiento</option>
+                <option value="10">10 segundos</option>
+                <option value="20" selected>20 segundos</option>
+                <option value="30">30 segundos</option>
+                <option value="60">60 segundos</option>
+              </select>
+            </div>
+
+            <div class="sleep-mode-block sleep-end-track-block">
+              <span class="setting-title">Finalización por canción</span>
+              <span class="setting-desc">La reproducción se detendrá cuando termine la canción que está sonando, sin pasar automáticamente a la siguiente.</span>
+              <button id="btn-sleep-end-track" class="timer-btn sleep-end-track-button" type="button" aria-pressed="false">Al terminar esta canción</button>
+            </div>
+
+            <div class="sleep-mode-status" id="sleep-mode-status" role="status" aria-live="polite">No hay ninguna finalización programada.</div>
+            <button class="timer-btn danger sleep-cancel-button" type="button" data-minutes="0">Cancelar modo descanso</button>
           </div>
         </div>
 
@@ -2215,6 +2616,10 @@
               <div class="hotkey-row">
                 <span>Modo Enfoque</span>
                 <button class="hotkey-bind-btn" data-action="toggleFocus">KeyF</button>
+              </div>
+              <div class="hotkey-row">
+                <span>Interfaz limpia (mostrar / restaurar controles)</span>
+                <button class="hotkey-bind-btn" data-action="toggleCleanInterface">KeyJ</button>
               </div>
               <div class="hotkey-row">
                 <span>Silenciar Audio</span>
@@ -2257,7 +2662,7 @@
             <div class="setting-item">
               <div class="setting-info">
                 <span class="setting-title">Mostrar barra</span>
-                <span class="setting-desc">Muestra u oculta todo el bloque de controles superiores de Glasstrack</span>
+                <span class="setting-desc">Controla la barra multimedia del navegador y las opciones dependientes de icono y nombre</span>
               </div>
               <label class="switch">
                 <input type="checkbox" id="toggle-show-bar" checked>
@@ -2287,16 +2692,7 @@
               </label>
             </div>
 
-            <div class="setting-item">
-              <div class="setting-info">
-                <span class="setting-title">Control con Teclas Multimedia</span>
-                <span class="setting-desc">Permite controlar con Fn + F7 / Teclas del teclado</span>
-              </div>
-              <label class="switch">
-                <input type="checkbox" id="toggle-media-keys" checked>
-                <span class="slider"></span>
-              </label>
-            </div>
+            
           </div>
         </div>
 
@@ -2309,15 +2705,19 @@
             <div class="setting-item">
               <div class="setting-info"><span class="setting-title">Fondo</span></div>
             </div>
-            <div class="btn-group">
-              <button class="mp-bg-btn active" data-mpbg="acrylic">Acrílico / Difuminado</button>
-              <button class="mp-bg-btn" data-mpbg="black">Negro</button>
-              <button class="mp-bg-btn" data-mpbg="white">Blanco</button>
-              <button class="mp-bg-btn" data-mpbg="transparent">Transparente</button>
+            <div class="btn-group mp-background-options">
+              <button class="mp-bg-btn active" data-mpbg="cover" type="button">Carátula difuminada</button>
+              <button class="mp-bg-btn" data-mpbg="acrylic" type="button">Acrílico</button>
+              <button class="mp-bg-btn" data-mpbg="black" type="button">Negro</button>
+              <button class="mp-bg-btn" data-mpbg="white" type="button">Blanco</button>
+              <button class="mp-bg-btn" data-mpbg="transparent" type="button">Transparente</button>
+              <button class="mp-bg-btn" data-mpbg="custom" id="btn-mp-custom-background" type="button">Imagen propia / GIF animado</button>
             </div>
+            <input type="file" id="input-mp-background-image" accept="image/*,.gif,.webp" hidden>
+            <p class="setting-desc mini-background-hint">La opción Carátula difuminada usa la portada actual y adapta automáticamente el contraste del texto. También puedes elegir una imagen o un GIF/WebP propio.</p>
             <div class="setting-item vertical" style="margin-top: 10px;">
               <span class="setting-title">Opacidad del fondo</span>
-              <input type="range" id="input-mp-opacity" min="0.2" max="1" step="0.05" value="0.85">
+              <input type="range" id="input-mp-opacity" min="0.2" max="1" step="0.05" value="0.78">
             </div>
             <div class="setting-item vertical">
               <span class="setting-title">Tamaño de la ventana</span>
@@ -2327,6 +2727,19 @@
               <div class="setting-info"><span class="setting-title">Girar la carátula al reproducir</span><span class="setting-desc">La portada gira solo mientras la música está reproduciéndose.</span></div>
               <label class="switch"><input type="checkbox" id="toggle-mini-cover-spin" checked><span class="slider"></span></label>
             </div>
+            <div class="setting-item">
+              <div class="setting-info"><span class="setting-title">Mostrar carátula</span><span class="setting-desc">Muestra u oculta la portada en la ventana flotante.</span></div>
+              <label class="switch"><input type="checkbox" id="toggle-mini-show-cover" checked><span class="slider"></span></label>
+            </div>
+            <div class="setting-item">
+              <div class="setting-info"><span class="setting-title">Mostrar título y artista</span><span class="setting-desc">Controla la información de la canción en el mini reproductor.</span></div>
+              <label class="switch"><input type="checkbox" id="toggle-mini-show-title" checked><span class="slider"></span></label>
+            </div>
+            <div class="setting-item">
+              <div class="setting-info"><span class="setting-title">Mostrar barra de progreso</span><span class="setting-desc">Muestra u oculta la barra de avance de la canción.</span></div>
+              <label class="switch"><input type="checkbox" id="toggle-mini-show-progress" checked><span class="slider"></span></label>
+            </div>
+
             <div class="setting-item">
               <div class="setting-info"><span class="setting-title">Mostrar tiempo restante</span><span class="setting-desc">Cambia el tiempo transcurrido por una cuenta regresiva.</span></div>
               <label class="switch"><input type="checkbox" id="toggle-mini-remaining-time"><span class="slider"></span></label>
@@ -2344,6 +2757,7 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg> Volver
           </button>
           <div class="sub-content">
+            <div class="b31-section-label">Funciones para el reproductor</div>
             <div class="setting-item">
               <div class="setting-info">
                 <span class="setting-title">Fundido al reproducir/pausar</span>
@@ -2373,6 +2787,111 @@
                 <input type="checkbox" id="toggle-resume-position" checked>
                 <span class="slider"></span>
               </label>
+            </div>
+<div class="setting-item">
+              <div class="setting-info">
+                <span class="setting-title">Reproducir junto a otras apps</span>
+                <span class="setting-desc">Permite mantener la música en segundo plano</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-bg-play" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+<div class="setting-item">
+              <div class="setting-info">
+                <span class="setting-title">Reproducción sin pausa (Gapless)</span>
+                <span class="setting-desc">Prepara la siguiente pista y realiza un puente breve al final para reducir el hueco entre canciones. Tiene prioridad en la transición automática cuando está activado.</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-gapless" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="b31-section-label">Funciones de sonido</div>
+            <div class="setting-item">
+              <div class="setting-info">
+                <span class="setting-title">Normalización de volumen (tipo ReplayGain)</span>
+                <span class="setting-desc">Compensa de forma adaptativa las diferencias de nivel durante la reproducción, sin modificar los archivos originales. Es una normalización local, no una escritura de etiquetas ReplayGain.</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-normalize-volume">
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="b31-section-label">Transiciones entre canciones</div>
+            <div class="setting-item">
+              <div class="setting-info">
+                <span class="setting-title">Efecto Crossfade</span>
+                <span class="setting-desc">Superpone y funde la canción actual con la siguiente. En transiciones automáticas, Gapless tiene prioridad si ambos están activados.</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-crossfade" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+<div class="setting-item vertical crossfade-duration-setting">
+              <span class="setting-title">Duración del fundido</span>
+              <span class="setting-desc">Ajusta cuánto tarda en pasar el audio de una canción a la siguiente.</span>
+              <div class="range-with-value">
+                <input type="range" id="input-crossfade-duration" min="0.5" max="8" step="0.5" value="3" aria-label="Duración del fundido entre canciones">
+                <output id="crossfade-duration-value" for="input-crossfade-duration">3 s</output>
+              </div>
+            </div>
+            <div class="b31-section-label">Detección de silencios</div>
+            <div class="setting-item">
+              <div class="setting-info">
+                <span class="setting-title">Saltar silencio prolongado al final</span>
+                <span class="setting-desc">Detecta un tramo de silencio sostenido cerca del final de la pista y avanza a la siguiente. No salta pausas ni partes silenciosas del medio de la canción.</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="toggle-silence-skip"><span class="slider"></span></label>
+            </div>
+            <div class="setting-item vertical silence-skip-control">
+              <label for="input-silence-threshold" class="setting-title">Umbral de silencio <output id="silence-threshold-value" for="input-silence-threshold">−48 dB</output></label>
+              <input type="range" id="input-silence-threshold" min="-60" max="-30" step="1" value="-48" aria-label="Umbral de detección de silencio">
+              <label for="input-silence-duration" class="setting-title">Duración mínima <output id="silence-duration-value" for="input-silence-duration">2.0 s</output></label>
+              <input type="range" id="input-silence-duration" min="1" max="5" step="0.5" value="2" aria-label="Duración mínima del silencio">
+            </div>
+            <div class="b31-section-label">Efectos de eco</div>
+
+            <div class="setting-item vertical advanced-echo-setting">
+              <label for="select-advanced-echo" class="setting-title">Modo de eco</label>
+              <span class="setting-desc">Elige un efecto. Eco 1 ofrece repeticiones clásicas; Eco 2 crea una cola profunda; Eco 3 combina rebotes filtrados y más fluidos.</span>
+              <select id="select-advanced-echo" class="custom-select">
+                <option value="none">Desactivado</option>
+                <option value="echo1">Eco 1 · Repeticiones tradicionales</option>
+                <option value="echo2">Eco 2 · Cola profunda</option>
+                <option value="echo3">Eco 3 (E3) · Rebotes fluidos</option>
+              </select>
+            </div>
+            <div class="setting-item">
+              <div class="setting-info">
+                <span class="setting-title">Activar cola inteligente de los ecos</span>
+                <span class="setting-desc">Mantiene y desvanece la cola cuando detecta una pausa o silencio sostenido, aunque el audio todavía no haya emitido el evento de pausa.</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-echo-on-pause" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="setting-item" id="advanced-echo-stereo-row">
+              <div class="setting-info">
+                <span class="setting-title">Rebotes estéreo alternados (Eco 3)</span>
+                <span class="setting-desc">Abre ligeramente los rebotes entre izquierda y derecha para dar más movimiento espacial. No modifica el paneo de la pista original.</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-echo-stereo-bounce" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="setting-item vertical advanced-echo-setting">
+              <label for="input-echo-intensity" class="setting-title">Intensidad del eco <output id="echo-intensity-value" for="input-echo-intensity">45%</output></label>
+              <input type="range" id="input-echo-intensity" min="0" max="100" step="5" value="45" aria-label="Intensidad del eco">
+            </div>
+            <div class="setting-item vertical advanced-echo-setting">
+              <label for="input-echo-duration" class="setting-title">Duración de la cola <output id="echo-duration-value" for="input-echo-duration">5 s</output></label>
+              <input type="range" id="input-echo-duration" min="1" max="10" step="1" value="5" aria-label="Duración de la cola de eco">
             </div>
           </div>
         </div>
@@ -2411,6 +2930,38 @@
             <button id="btn-configure-karaoke" class="menu-opt-btn">Calibrar letras (Estudio existente)</button>
             <button id="btn-karaoke-settings-open" class="menu-opt-btn">Ajustes propios del Karaoke</button>
             <p class="setting-desc">El Karaoke comparte la reproducción y las letras calibradas. Los controles de Voz/Música y Pistas permanecen en la interfaz principal para evitar accesos que no funcionan correctamente dentro de Karaoke.</p>
+          </div>
+        </div>
+
+
+        <!-- Sub-panel: Glasstrack Connect / Complete Update -->
+        <div class="settings-panel settings-sub-panel" id="sub-connect">
+          <button class="btn-sub-back" type="button">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg> Volver
+          </button>
+          <div class="sub-content gt-connect-settings">
+            <div class="gt-connect-heading">
+              <div><span class="gt-connect-eyebrow">COMPLETE UPDATE</span><h3>Glasstrack Connect</h3><p>Conecta widgets y aplicaciones locales con la canción, las letras y el volumen de Glasstrack.</p></div>
+              <span class="gt-connect-version">v1.0</span>
+            </div>
+            <section class="gt-connect-status-card" aria-live="polite">
+              <div class="gt-connect-status-main"><span class="gt-connect-status-dot" id="gt-connect-status-dot"></span><div><strong id="gt-connect-status-title">Puente local desconectado</strong><small id="gt-connect-status-detail">Inicia Bridge\START_Glasstrack_Connect.bat y pulsa Comprobar.</small></div></div>
+              <div class="gt-connect-status-meta"><span id="gt-connect-clients">0 clientes externos</span><span id="gt-connect-last-update">Sin datos publicados</span></div>
+            </section>
+            <div class="setting-item gt-connect-toggle-row"><div class="setting-info"><span class="setting-title">Compartir canción y reproducción</span><span class="setting-desc">Título, artista, álbum, carátula, posición, estado y velocidad con las aplicaciones locales.</span></div><label class="switch"><input type="checkbox" id="gt-connect-share-media" checked><span class="slider"></span></label></div>
+            <div class="setting-item gt-connect-toggle-row"><div class="setting-info"><span class="setting-title">Compartir letras y sincronización</span><span class="setting-desc">Líneas LRC, línea activa, traducciones y tiempos de palabras de Karaoke.</span></div><label class="switch"><input type="checkbox" id="gt-connect-share-lyrics" checked><span class="slider"></span></label></div>
+            <div class="gt-connect-endpoints">
+              <div><span class="setting-title">Dirección local</span><code>127.0.0.1:47831</code><small>Solo este equipo. No se publica en la red local.</small></div>
+              <div class="gt-connect-actions"><button type="button" class="menu-opt-btn" id="gt-connect-check">Comprobar conexión</button><button type="button" class="menu-opt-btn" id="gt-connect-open-widget">Abrir widget de letras</button><button type="button" class="menu-opt-btn" id="gt-connect-copy-ws">Copiar dirección WebSocket</button></div>
+            </div>
+            <div class="gt-connect-info-grid">
+              <article><strong>Media Session</strong><span id="gt-connect-media-session">Comprobando compatibilidad…</span><small>Metadatos y controles multimedia del navegador/Windows, cuando estén disponibles.</small></article>
+              <article><strong>Lyrics Bridge</strong><span>Local y sin búsquedas externas</span><small>Comparte lo que ya existe en tu biblioteca. No descarga letras ni modifica tus archivos.</small></article>
+              <article><strong>Control Bridge</strong><span>Volumen de Glasstrack</span><small>Los controles externos modifican el deslizador de Glasstrack, no el volumen maestro de Windows.</small></article>
+              <article><strong>Widget / OBS</strong><span>Incluido en Bridge/widget.html</span><small>Abre el widget local o úsalo como Fuente de navegador en OBS.</small></article>
+            </div>
+            <div class="gt-connect-notice"><strong>Compatibilidad con Nusa:</strong> Glasstrack puede publicar la sesión multimedia para que Nusa detecte la canción si Windows y el navegador exponen la sesión. La documentación pública de Nusa no describe una entrada externa para inyectar letras propias ni para reasignar su control de volumen. Las letras y el volumen de Glasstrack sí están disponibles en el widget local y en clientes que implementen Glasstrack Connect.</div>
+            <p class="setting-desc">El puente debe estar abierto para usar widgets externos. Puedes cerrar su ventana de consola para detenerlo. La biblioteca, IndexedDB y los archivos de audio no se copian al puente.</p>
           </div>
         </div>
 
@@ -2507,6 +3058,27 @@
       <div class="modal-body">
         <input type="text" id="input-playlist-name" placeholder="Nombre de la playlist..." class="custom-input">
         <button id="btn-save-playlist" class="custom-btn" style="margin-top: 12px; width: 100%;">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- B99: selección múltiple de canciones para una playlist -->
+  <div class="modal-overlay hidden" id="modal-add-playlist-songs" aria-hidden="true">
+    <div class="modal-window playlist-add-songs-window" role="dialog" aria-modal="true" aria-labelledby="playlist-add-songs-title">
+      <div class="modal-header">
+        <div><h3 id="playlist-add-songs-title">Añadir música</h3><p id="playlist-add-songs-subtitle">Selecciona canciones de tu biblioteca local.</p></div>
+        <button id="btn-close-add-playlist-songs" class="icon-btn" type="button" title="Cerrar" aria-label="Cerrar">×</button>
+      </div>
+      <div class="playlist-add-songs-toolbar">
+        <input id="playlist-add-songs-search" class="custom-input" type="search" placeholder="Buscar canción o artista…" aria-label="Buscar canciones para la playlist">
+        <span id="playlist-add-songs-selected" class="playlist-add-selected-count">0 seleccionadas</span>
+      </div>
+      <div class="playlist-add-songs-list-wrap">
+        <ul id="playlist-add-songs-results" class="playlist-add-songs-list" aria-label="Canciones disponibles"></ul>
+      </div>
+      <div class="playlist-add-songs-actions">
+        <button id="btn-cancel-add-playlist-songs" class="action-btn" type="button">Cancelar</button>
+        <button id="btn-confirm-add-playlist-songs" class="action-btn playlist-action-primary" type="button" disabled>Añadir seleccionadas</button>
       </div>
     </div>
   </div>
@@ -2631,6 +3203,19 @@
     </div>
   </div>
 
+  <!-- B99: revisión local de posibles canciones duplicadas -->
+  <div class="modal-overlay hidden" id="modal-library-duplicates" aria-hidden="true">
+    <div class="modal-window library-duplicates-window" role="dialog" aria-modal="true" aria-labelledby="library-duplicates-title">
+      <div class="modal-header">
+        <div><h3 id="library-duplicates-title">Posibles canciones duplicadas</h3><p>Coincidencias locales por título, artista, álbum y duración.</p></div>
+        <button id="btn-close-library-duplicates" class="icon-btn" type="button" aria-label="Cerrar" title="Cerrar">×</button>
+      </div>
+      <p class="library-duplicates-note">Esta revisión no elimina ni modifica archivos. Comprueba cada coincidencia antes de decidir qué conservar.</p>
+      <div id="library-duplicates-results" class="library-duplicates-results"></div>
+      <div class="playlist-add-songs-actions"><button id="btn-close-library-duplicates-bottom" class="action-btn" type="button">Cerrar</button></div>
+    </div>
+  </div>
+
   <!-- EDICIÓN DE METADATOS: FORMULARIO INDEPENDIENTE -->
   <div class="modal-overlay hidden" id="modal-edit-song-metadata" aria-hidden="true">
     <div class="modal-window song-metadata-window" role="dialog" aria-modal="true" aria-labelledby="song-metadata-edit-title">
@@ -2654,6 +3239,8 @@
             <label> Artista del álbum <input id="meta-album-artist" class="custom-input" maxlength="160"></label>
             <label> Género <input id="meta-genre" class="custom-input" maxlength="120"></label>
             <label> Año <input id="meta-year" class="custom-input" inputmode="numeric" maxlength="6"></label>
+            <label> Versión / edición <input id="meta-version" class="custom-input" maxlength="120"></label>
+            <label> Sello discográfico <input id="meta-label" class="custom-input" maxlength="160"></label>
             <label> Número de pista <input id="meta-track" class="custom-input" inputmode="numeric" maxlength="16"></label>
             <label> Disco <input id="meta-disc" class="custom-input" inputmode="numeric" maxlength="16"></label>
             <label> Compositor <input id="meta-composer" class="custom-input" maxlength="160"></label>
@@ -2717,6 +3304,7 @@
     <div class="lyrics-editor hidden" id="lyrics-editor">
       <textarea id="lyrics-textarea" placeholder="Escribe la letra aquí..."></textarea>
       <div class="lyrics-editor-actions">
+        <button id="btn-join-lyrics-lines" class="menu-opt-btn" type="button" title="Une los saltos de línea en un solo párrafo sin borrar palabras">Unir líneas</button>
         <button id="btn-clear-lyrics" class="menu-opt-btn danger">Borrar letras</button>
         <button id="btn-save-lyrics" class="save-btn">Guardar</button>
       </div>
@@ -2727,6 +3315,7 @@
   <div class="cinema-mode" id="cinema-mode">
     <video id="cinema-shared-bg-video" class="cinema-shared-bg-video hidden" muted loop playsinline aria-hidden="true"></video>
     <div class="cinema-bg" id="cinema-bg"></div>
+    <div class="cinema-theme-dim-layer" aria-hidden="true"></div>
     <button id="btn-close-cinema" class="icon-btn cinema-close" type="button" title="Cerrar Modo Cine" aria-label="Cerrar Modo Cine">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
     </button>
@@ -2735,12 +3324,21 @@
       <span aria-hidden="true">A</span>
     </button>
     <button id="btn-cinema-translation" class="cinema-lyrics-translation-btn" type="button" title="Traducción: visualización normal" aria-label="Cambiar visualización de traducción" aria-pressed="false"><span aria-hidden="true">文</span><small>ES</small></button>
+    <button id="btn-cinema-karaoke" class="cinema-karaoke-toggle" type="button" title="Activar Karaoke en Modo Cine" aria-label="Activar Karaoke en Modo Cine" aria-pressed="false">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5v1.2a6.5 6.5 0 0 0 13 0v-1.2M12 18.2v3.3M8.5 21.5h7"/></svg>
+      <small>Karaoke</small>
+    </button>
     <button id="btn-cinema-audio-visualizer" class="cinema-audio-visualizer-toggle" type="button" title="Activar visualizador compacto" aria-label="Activar visualizador compacto" aria-pressed="false">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4M7 6v12M11 3v18M15 7v10M19 10v4M22 11v2"/></svg>
     </button>
     <div class="cinema-content">
       <div class="cinema-cover-col">
-        <img id="cinema-cover" class="cinema-cover-art" src="" alt="Portada">
+        <div class="cinema-cover-stage" id="cinema-cover-stage">
+          <img id="cinema-cover-prev-preview" class="cinema-cover-adjacent cinema-cover-prev-preview" src="" alt="Carátula anterior" aria-hidden="true">
+          <canvas id="cinema-cover-ring-canvas" class="cinema-cover-ring-canvas" aria-hidden="true"></canvas>
+          <img id="cinema-cover" class="cinema-cover-art" src="" alt="Portada">
+          <img id="cinema-cover-next-preview" class="cinema-cover-adjacent cinema-cover-next-preview" src="" alt="Próxima carátula" aria-hidden="true">
+        </div>
         <div class="cinema-track-info">
           <h4 id="cinema-title">-</h4>
           <div class="cinema-track-meta-row">
@@ -2782,6 +3380,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l8.72-8.72 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
           </button>
           <button id="cinema-speed" class="icon-btn cinema-utility-btn cinema-speed playback-speed-control" type="button" title="Cambiar velocidad" aria-label="Velocidad 1x"><span id="cinema-speed-label" class="playback-speed-value">1x</span></button>
+          <button id="cinema-ab-repeat" class="icon-btn cinema-utility-btn ab-view-button" type="button" title="Repetición A–B: marcar inicio" aria-label="Repetición A–B: marcar inicio" aria-pressed="false"><span class="ab-view-label">A–B</span></button>
         </div>
         <div class="cinema-volume-row">
           <label class="cinema-volume-control" title="Volumen" aria-label="Volumen del reproductor">
@@ -2805,7 +3404,7 @@
     <div class="ambient-backdrop" id="ambient-mode-backdrop" aria-hidden="true"></div>
     <div class="ambient-shade" aria-hidden="true"></div>
     <header class="ambient-header">
-      <div class="ambient-brand"><span class="ambient-live-dot"></span><span>GLASSTRACK PRO</span><small>AMBIENTE MUSICAL</small></div>
+      <div class="ambient-brand"><span class="ambient-live-dot"></span><span>Glasstrack</span><small>AMBIENTE MUSICAL</small></div>
       <button id="btn-close-ambient" class="icon-btn ambient-close" type="button" aria-label="Cerrar Ambiente musical adaptativo" title="Cerrar">×</button>
     </header>
     <main class="ambient-stage">
@@ -2825,13 +3424,14 @@
         </div>
         <div class="ambient-timeline">
           <span id="ambient-current-time">0:00</span>
-          <input id="ambient-progress" type="range" min="0" max="1000" step="1" value="0" aria-label="Posición de la canción en Ambiente musical">
+          <div id="ambient-ab-progress-track" class="ab-range-progress"><input id="ambient-progress" type="range" min="0" max="1000" step="1" value="0" aria-label="Posición de la canción en Ambiente musical"></div>
           <span id="ambient-duration">0:00</span>
         </div>
         <div class="ambient-transport" role="group" aria-label="Controles de reproducción">
           <button id="btn-ambient-prev" type="button" aria-label="Canción anterior" title="Anterior">|◀</button>
           <button id="btn-ambient-play" type="button" aria-label="Reproducir o pausar" title="Reproducir o pausar">▶</button>
           <button id="btn-ambient-next" type="button" aria-label="Canción siguiente" title="Siguiente">▶|</button>
+          <button id="btn-ambient-ab-repeat" class="ab-view-button" type="button" title="Repetición A–B: marcar inicio" aria-label="Repetición A–B: marcar inicio" aria-pressed="false"><span class="ab-view-label">A–B</span></button>
         </div>
         <p id="ambient-mode-status" class="ambient-mode-status">Experiencia independiente · animación ambiental configurable</p>
       </section>
@@ -2877,7 +3477,7 @@
       <footer class="karaoke-footer">
         <div class="karaoke-timeline">
           <span id="karaoke-current-time">0:00</span>
-          <input id="karaoke-progress" type="range" min="0" max="1000" step="1" value="0" aria-label="Posición de la canción">
+          <div id="karaoke-ab-progress-track" class="ab-range-progress"><input id="karaoke-progress" type="range" min="0" max="1000" step="1" value="0" aria-label="Posición de la canción"></div>
           <span id="karaoke-duration">0:00</span>
         </div>
         <div class="karaoke-transport">
@@ -2885,7 +3485,7 @@
           <button id="karaoke-play" class="btn-play" type="button" title="Reproducir" aria-label="Reproducir"><svg id="karaoke-play-icon" width="23" height="23" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
           <button id="karaoke-next" class="icon-btn" type="button" title="Siguiente" aria-label="Siguiente canción"><svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
           <div class="karaoke-volume"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9zM16 9a5 5 0 0 1 0 6M18.5 6.5a9 9 0 0 1 0 11"/></svg><input id="karaoke-volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volumen del Karaoke"></div>
-          <button id="karaoke-speed" class="karaoke-footer-tool karaoke-speed-control playback-speed-control" type="button" title="Cambiar velocidad" aria-label="Velocidad 1x"><span id="karaoke-speed-label" class="playback-speed-value">1x</span></button><button id="btn-karaoke-follow" class="karaoke-footer-tool karaoke-follow-toggle" type="button" title="Seguir letra activado" aria-label="Seguir letra" aria-pressed="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v18M5 10l7-7 7 7"/></svg><span>Seguir letra</span></button>
+          <button id="karaoke-speed" class="karaoke-footer-tool karaoke-speed-control playback-speed-control" type="button" title="Cambiar velocidad" aria-label="Velocidad 1x"><span id="karaoke-speed-label" class="playback-speed-value">1x</span></button><button id="btn-karaoke-ab-repeat" class="karaoke-footer-tool ab-view-button" type="button" title="Repetición A–B: marcar inicio" aria-label="Repetición A–B: marcar inicio" aria-pressed="false"><span class="ab-view-label">A–B</span></button><button id="btn-karaoke-follow" class="karaoke-footer-tool karaoke-follow-toggle" type="button" title="Seguir letra activado" aria-label="Seguir letra" aria-pressed="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v18M5 10l7-7 7 7"/></svg><span>Seguir letra</span></button>
         </div>
       </footer>
     </div>
@@ -2897,6 +3497,7 @@
       <header class="karaoke-settings-header"><div><span class="karaoke-eyebrow">PERSONALIZACIÓN</span><h3 id="karaoke-settings-title">Ajustes del Modo Karaoke</h3></div><button id="btn-close-karaoke-settings" class="icon-btn" type="button" data-ui-tooltip="Cerrar ajustes" aria-label="Cerrar ajustes">×</button></header>
       <label class="karaoke-setting-row"><span><strong>Estilo de presentación</strong><small>Elige cómo se organizan las letras.</small></span><select id="karaoke-display-mode" class="custom-input"><option value="simple">Modo Simple</option><option value="cover">Modo Carátula</option></select></label>
       <label class="karaoke-setting-row karaoke-setting-stack"><span><strong>Tamaño de las letras</strong><small id="karaoke-font-size-label">44 px</small></span><input id="karaoke-font-size" type="range" min="24" max="76" step="1" value="44"></label>
+      <label class="karaoke-setting-row karaoke-setting-stack karaoke-word-offset-setting"><span><strong>Sincronización fina de palabras</strong><small id="karaoke-word-offset-label">0 ms · Sin desfase</small></span><input id="karaoke-word-offset" type="range" min="-800" max="800" step="25" value="0" aria-label="Ajuste fino del resaltado de palabras en Karaoke"><small class="karaoke-setting-hint">Ajusta solo el instante del resaltado palabra por palabra; no mueve las marcas de las líneas LRC.</small></label>
       <label class="karaoke-setting-check"><input id="karaoke-show-neighbors" type="checkbox" checked><span><strong>Mostrar líneas anterior y siguiente</strong><small>La línea actual mantiene el mayor protagonismo.</small></span></label>
       <label class="karaoke-setting-check"><input id="karaoke-follow-enabled" type="checkbox" checked><span><strong>Seguir automáticamente la letra</strong><small>Puedes desplazarla con el ratón o el dedo temporalmente.</small></span></label>
       <div class="karaoke-settings-divider"></div>
@@ -3089,7 +3690,8 @@
         </div>
         <div class="lyrics-search-actions">
           <button id="btn-lyrics-search-web" class="menu-opt-btn primary-opt" type="button">Buscar en web</button>
-          <button id="btn-clean-lyrics-search" class="menu-opt-btn" type="button">Limpiar letras</button>
+          <button id="btn-clean-lyrics-search" class="menu-opt-btn" type="button" title="Quita líneas vacías y espacios sobrantes sin unir los versos">Limpiar espacios</button>
+          <button id="btn-join-lyrics-search" class="menu-opt-btn" type="button" title="Une todos los versos en un único párrafo">Unir líneas</button>
           <button id="btn-save-lyrics-search" class="save-btn" type="button">Guardar letras</button>
         </div>
         <p id="lyrics-search-status" class="lyrics-search-status" role="status" aria-live="polite">Los cambios se guardan automáticamente en la canción activa.</p>
@@ -3142,9 +3744,9 @@
       <div class="modal-header"><h3 id="karaoke-help-title">Ayuda de Calibración Karaoke · TAP SYNC</h3><button id="btn-close-karaoke-help" class="icon-btn" type="button" title="Cerrar ayuda" aria-label="Cerrar ayuda"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
       <p class="b77-help-intro">La meta es guardar el instante exacto de cada palabra cantada. La ayuda es distinta de la del Estudio de Letras normal.</p>
       <div class="b77-tap-legend" aria-label="Ejemplo de palabra anterior y palabra actual">
-        <div class="b77-tap-demo-words"><span class="b77-tap-word b77-tap-word-previous">veo</span><span class="b77-tap-word b77-tap-word-current">por</span><span class="b77-tap-word">la</span><span class="b77-tap-word">ventana</span></div>
-        <div class="b77-tap-legend-row"><span class="b77-tap-legend-swatch previous"></span><span><b>Aura morada/marrón suave — palabra anterior:</b> «veo» ya fue marcada con TAP SYNC; queda como referencia de la marca anterior.</span></div>
-        <div class="b77-tap-legend-row"><span class="b77-tap-legend-swatch current"></span><span><b>Contorno de selección — palabra actual:</b> «por» espera el siguiente toque. Pulsa TAP SYNC cuando escuches esa palabra.</span></div>
+        <div class="b77-tap-demo-words"><span class="b77-tap-word b77-tap-word-previous">La</span><span class="b77-tap-word b77-tap-word-current">ciudad</span><span class="b77-tap-word">despierta</span><span class="b77-tap-word">hoy</span></div>
+        <div class="b77-tap-legend-row"><span class="b77-tap-legend-swatch previous"></span><span><b>Palabra anterior:</b> «La» ya fue marcada con TAP SYNC; queda como referencia del toque anterior.</span></div>
+        <div class="b77-tap-legend-row"><span class="b77-tap-legend-swatch current"></span><span><b>Palabra actual:</b> «ciudad» espera el siguiente toque. Pulsa TAP SYNC cuando escuches esa palabra.</span></div>
       </div>
       <ol class="b77-help-steps">
         <li><b>Primero prepara las líneas.</b> En Letras Normales importa la letra y marca el comienzo de cada línea.</li>
@@ -3195,9 +3797,9 @@
   <div class="modal-overlay hidden" id="modal-translation-manual" aria-hidden="true">
     <div class="modal-window b77-translation-manual-window" role="dialog" aria-modal="true" aria-labelledby="translation-manual-title">
       <div class="modal-header"><h3 id="translation-manual-title">Texto de traducción</h3><button id="btn-close-translation-manual" class="icon-btn" type="button" title="Cerrar" aria-label="Cerrar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
-      <p class="b77-translation-intro">Pega o escribe una traducción con una línea por cada verso original. Para evitar asociaciones incorrectas, el número de líneas debe coincidir.</p>
-      <textarea id="b77-translation-manual-text" rows="10" placeholder="Una línea traducida por cada verso original…"></textarea>
-      <div class="b77-translation-footer"><button id="btn-apply-translation-manual" class="save-btn" type="button">Aplicar líneas</button><button id="btn-cancel-translation-manual" class="menu-opt-btn" type="button">Cancelar</button></div>
+      <p class="b77-translation-intro">Escribe o pega la traducción. Las primeras líneas se asocian por posición con el original; las líneas que sobren se conservan como párrafos adicionales independientes, sin desplazar la letra original.</p>
+      <textarea id="b77-translation-manual-text" rows="10" placeholder="Pega aquí la traducción; puedes incluir párrafos adicionales…"></textarea>
+      <div class="b77-translation-footer"><button id="btn-join-translation-manual" class="menu-opt-btn" type="button">Unir líneas</button><button id="btn-apply-translation-manual" class="save-btn" type="button">Aplicar traducción</button><button id="btn-cancel-translation-manual" class="menu-opt-btn" type="button">Cancelar</button></div>
       <p id="b77-translation-manual-status" class="b77-translation-status" role="status" aria-live="polite"></p>
     </div>
   </div>
@@ -3211,7 +3813,16 @@
         <button id="studio-tab-translation" class="studio-tab-btn" data-tab="translation">Calibrar traducción</button>
       </div>
       <div class="studio-header-actions">
-        <button id="btn-studio-help" class="icon-btn btn-studio-square" title="Ayuda">?</button>
+        <button id="btn-studio-help" class="icon-btn btn-studio-square" type="button" title="Ayuda">?</button>
+        <button id="btn-studio-options" class="icon-btn btn-studio-square" type="button" title="Más opciones del Estudio" aria-label="Más opciones del Estudio" aria-expanded="false" aria-controls="studio-options-panel">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg>
+        </button>
+        <div id="studio-options-panel" class="studio-options-panel hidden" role="group" aria-label="Opciones adicionales del Estudio">
+          <label class="studio-option-toggle" for="studio-auto-pause-after-mark">
+            <span><strong>Pausa automática</strong><small>Pausar después de marcar una línea</small></span>
+            <input id="studio-auto-pause-after-mark" type="checkbox">
+          </label>
+        </div>
         <button id="btn-studio-export" class="menu-opt-btn">Exportar .lrc</button>
         <button id="btn-close-studio" class="icon-btn" title="Cerrar">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -3249,6 +3860,11 @@
           <button class="studio-speed-btn active" data-speed="1">1.0x</button>
         </div>
         <button id="btn-tap-sync" class="btn-tap-sync" type="button" aria-label="Tap Sync: marcar el tiempo de la línea o palabra activa">TAP SYNC<br><span id="btn-tap-sync-mode-hint">(o barra espaciadora)</span></button>
+        <div class="studio-recovery-controls" role="group" aria-label="Repetir y recuperar posición">
+          <button id="btn-studio-repeat-mark" class="studio-recovery-btn" type="button" title="Repetir desde la última línea o palabra marcada" disabled>↻ Repetir marca</button>
+          <button id="btn-studio-return-position" class="studio-recovery-btn" type="button" title="Volver a la posición anterior" disabled>↶ Volver al punto</button>
+        </div>
+        <p id="studio-recovery-status" class="studio-recovery-status" role="status" aria-live="polite">La posición anterior se guardará al repetir una marca.</p>
       </div>
 
       <div class="studio-panel">
@@ -3264,20 +3880,31 @@
           <button class="studio-mini-btn" data-batch="-100">-100ms</button>
           <button class="studio-mini-btn" data-batch="100">+100ms</button>
           <button class="studio-mini-btn" data-batch="1000">+1s</button>
-          <button id="btn-studio-distribute" class="studio-mini-btn" title="Reparte el tiempo entre la primera y última fila marcada">Distribuir</button>
+          <button id="btn-studio-distribute" class="studio-mini-btn" title="Distribución uniforme manual: solo se ejecuta cuando pulsas este botón; no sincroniza automáticamente">Distribuir manual</button>
+        </div>
+
+        <div class="studio-navigation-row" role="group" aria-label="Navegar entre líneas">
+          <button id="btn-studio-prev-line" class="studio-mini-btn" type="button" title="Seleccionar y saltar a la línea anterior">← Anterior</button>
+          <span id="studio-line-navigation-status" aria-live="polite">Selecciona una línea para navegar</span>
+          <button id="btn-studio-next-line" class="studio-mini-btn" type="button" title="Seleccionar y saltar a la línea siguiente">Siguiente →</button>
         </div>
 
         <div class="studio-batch-row">
           <button id="btn-studio-add-line" class="studio-mini-btn">+ Agregar Línea</button>
-          <button id="btn-studio-reset-all" class="studio-mini-btn studio-mini-danger">Eliminar y Resetear Todo</button>
+          <button id="btn-studio-reset-all" class="studio-mini-btn studio-mini-danger" title="Borra solo los tiempos de Letras Normales; conserva las marcas de Karaoke">Restablecer tiempos de líneas</button>
         </div>
 
+        <div class="b100-studio-sync-summary" id="studio-sync-summary" role="status" aria-live="polite">La comprobación de sincronización aparecerá aquí.</div>
         <ul class="studio-line-list" id="studio-line-list">
           <li class="empty-msg">Importa un archivo o edita la letra normal primero.</li>
         </ul>
 
         <div class="studio-karaoke-panel hidden" id="studio-karaoke-panel">
-          <p class="studio-karaoke-hint">TAP SYNC marca las palabras una por una en el instante exacto en que se cantan. Pulsa TAP SYNC o la barra espaciadora para guardar la palabra resaltada y pasar a la siguiente. También puedes tocar una palabra concreta para corregirla; los botones ±ms sirven para el ajuste fino.</p>
+          <div class="studio-karaoke-toolbar">
+            <div><strong>Calibración palabra por palabra</strong><small>Los tiempos se guardan únicamente con TAP SYNC o con ajustes manuales.</small></div>
+            <button id="btn-studio-reset-karaoke-words" class="studio-karaoke-reset-btn" type="button" title="Restablecer únicamente los tiempos y el progreso de Karaoke">↺ Restablecer Karaoke</button>
+          </div>
+          <p class="studio-karaoke-hint">Pulsa TAP SYNC o la barra espaciadora justo al inicio de cada palabra. La primera palabra pendiente queda seleccionada. También puedes tocar una palabra para corregirla; los botones ±ms permiten el ajuste fino. Las líneas LRC y las traducciones se conservan.</p>
           <div class="studio-karaoke-line-progress-wrap">
             <div class="studio-karaoke-line-progress-container"><div class="studio-karaoke-line-progress-bar" id="studio-karaoke-line-progress"></div></div>
             <div class="studio-karaoke-line-progress-label" id="studio-karaoke-line-progress-label">Progreso de la línea actual</div>
@@ -3293,9 +3920,9 @@
   <!-- B80: protección de biblioteca con comprobación diferida de 30 segundos. -->
   <div class="studio-translation-panel hidden" id="studio-translation-panel" aria-hidden="true">
     <div class="studio-translation-inner" role="region" aria-labelledby="lyrics-translation-title">
-      <div class="modal-header"><h3 id="lyrics-translation-title">Calibrar traducción</h3><button id="btn-close-lyrics-translation" class="icon-btn" type="button" title="Volver a Letras Normales" aria-label="Volver a Letras Normales"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+      <div class="modal-header"><h3 id="lyrics-translation-title">Calibrar traducción</h3><button id="btn-close-lyrics-translation" class="icon-btn" type="button" title="Cerrar calibración" aria-label="Cerrar calibración"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
       <p id="b77-translation-track" class="b77-translation-track">Selecciona una canción para comenzar.</p>
-      <p class="b77-translation-intro">El texto original se mantiene arriba y la traducción se guarda por separado debajo de cada verso. Los tiempos existentes no se cambian.</p>
+      <p class="b77-translation-intro">El texto original conserva sus propias líneas y tiempos. Cada traducción se asocia por posición; los párrafos adicionales se guardan aparte y se muestran al final, sin desplazar ni recalibrar el original.</p>
       <details class="b78-g-mode" id="b78-g-mode">
         <summary><span class="b78-g-summary-icon" aria-hidden="true">G</span><span><strong>Modo G · Reconstruir texto bilingüe</strong><small>Pega toda la letra con ambos idiomas alternados y elige qué idioma está en las líneas impares.</small></span></summary>
         <div class="b78-g-body">
@@ -3321,7 +3948,7 @@
             <label><input type="radio" name="b78-g-pattern" value="translation-odd"><span><b>Opción B · Traducción arriba</b><small>Líneas 1, 3, 5… traducción; líneas 2, 4, 6… original.</small></span></label>
           </fieldset>
           <div id="b78-g-dropzone" class="b77-translation-dropzone b78-g-dropzone" tabindex="0">También puedes arrastrar aquí el archivo completo con los dos idiomas.</div>
-          <div class="b78-g-actions"><button id="btn-b78-g-preview" class="menu-opt-btn" type="button">Reconocer y previsualizar</button><button id="btn-b78-g-import-file" class="menu-opt-btn" type="button">Importar texto bilingüe</button><input id="input-b78-g-file" type="file" accept=".txt,.lrc,.lrx,.srt,.vtt,.lyrics,text/plain" hidden></div>
+          <div class="b78-g-actions"><button id="btn-b78-g-join-lines" class="menu-opt-btn" type="button" title="Une las líneas en un solo párrafo; úsalo solo si deseas retirar los saltos entre ambos idiomas">Unir líneas</button><button id="btn-b78-g-preview" class="menu-opt-btn" type="button">Reconocer y previsualizar</button><button id="btn-b78-g-import-file" class="menu-opt-btn" type="button">Importar texto bilingüe</button><input id="input-b78-g-file" type="file" accept=".txt,.lrc,.lrx,.srt,.vtt,.lyrics,text/plain" hidden></div>
           <div id="b78-g-preview" class="b78-g-preview hidden" aria-live="polite"></div>
           <label id="b78-g-replace-wrap" class="b78-g-replace-wrap hidden"><input type="checkbox" id="b78-g-replace-original"><span><b>Usar también la letra original reconocida</b><small>Actívalo solo si quieres sustituir el texto original actual. Las marcas solo se conservarán para líneas que sigan coincidiendo con seguridad.</small></span></label>
           <button id="btn-b78-g-apply" class="save-btn" type="button" disabled>Aplicar parejas al editor</button>
@@ -3338,8 +3965,7 @@
         <button id="btn-open-translation-manual" class="menu-opt-btn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 20 9-5-9-5-9 5 9 5Z"/><path d="M12 12V3m-3 3 3-3 3 3"/></svg> Escribir o pegar texto</button><button id="btn-translation-file" class="menu-opt-btn" type="button">Importar traducción</button><input id="input-translation-file" type="file" accept=".txt,.lrc,.lrx,.srt,.vtt,.lyrics,text/plain" hidden></div>
       <div id="b77-translation-dropzone" class="b77-translation-dropzone" tabindex="0">Arrastra aquí un archivo .txt, .lrc, .lrx, .srt o .vtt, o utiliza «Importar archivo».</div>
       <div id="b77-translation-lines" class="b77-translation-lines"><p class="empty-msg">La canción no contiene versos que traducir.</p></div>
-      <div class="b78-translation-management"><button id="btn-b78-translation-delete" class="studio-mini-btn studio-mini-danger" type="button">Eliminar traducción de este idioma</button></div>
-      <div class="b77-translation-footer"><button id="btn-save-lyrics-translation" class="save-btn" type="button">Guardar traducción</button><button id="btn-cancel-lyrics-translation" class="menu-opt-btn" type="button">Volver a Letras Normales</button></div>
+      <div class="b77-translation-footer"><button id="btn-save-lyrics-translation" class="save-btn" type="button">Guardar ahora</button></div>
       <p id="b77-translation-status" class="b77-translation-status" role="status" aria-live="polite"></p>
     </div>
   </div>
@@ -3385,7 +4011,7 @@
   </div>
 
   <!-- =========================================================
-       GLASSTRACK PRO — MODO MINIJUEGO DE RITMO / CHART STUDIO
+       Glasstrack — MODO MINIJUEGO DE RITMO / CHART STUDIO
        Módulo independiente: no reemplaza el reproductor principal.
        ========================================================= -->
   <div class="rhythm-overlay hidden" id="rhythm-overlay" aria-hidden="true">
@@ -3394,7 +4020,7 @@
         <div class="rhythm-header-brand">
           <div class="rhythm-brand-icon" aria-hidden="true">♫</div>
           <div>
-            <div class="rhythm-kicker">GLASSTRACK PRO</div>
+            <div class="rhythm-kicker">Glasstrack</div>
             <h2 id="rhythm-title">Modo Ritmo</h2>
           </div>
         </div>
@@ -3491,15 +4117,17 @@
   <div id="toast-container"></div>
 
   <!-- MODO INTERFAZ CELULAR: barra "reproduciendo ahora" compacta, se expande al tocarla -->
-  <div class="mobile-nowplaying-bar" id="mobile-nowplaying-bar">
+  <div class="mobile-nowplaying-bar" id="mobile-nowplaying-bar" role="group" tabindex="0" aria-label="Reproduciendo ahora. Toca la barra para abrir el reproductor completo">
     <img id="mobile-np-cover" src="" alt="Portada">
     <div class="mobile-np-info">
       <div id="mobile-np-title" class="mobile-np-title">Sin canción cargada</div>
       <div id="mobile-np-artist" class="mobile-np-artist">-</div>
     </div>
-    <button id="mobile-np-play" class="icon-btn" title="Reproducir / Pausa">
-      <svg id="mobile-np-play-icon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-    </button>
+    <div class="mobile-np-controls" role="group" aria-label="Controles compactos">
+      <button id="mobile-np-prev" class="mobile-np-action" type="button" title="Anterior" aria-label="Canción anterior"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+      <button id="mobile-np-play" class="mobile-np-action mobile-np-play" type="button" title="Reproducir / Pausa" aria-label="Reproducir o pausar"><svg id="mobile-np-play-icon" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+      <button id="mobile-np-next" class="mobile-np-action" type="button" title="Siguiente" aria-label="Canción siguiente"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+    </div>
     <div class="mobile-np-progress"><div id="mobile-np-progress-fill" class="mobile-np-progress-fill"></div></div>
   </div>
 
@@ -3525,7 +4153,7 @@
       <header class="concludor-header">
         <div class="concludor-brand-block">
           <div class="concludor-brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="28" height="28" fill="none"><path d="M4 17h5l3-9 5 17 4-12 3 4h4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="14" stroke="currentColor" stroke-opacity=".35"/></svg></div>
-          <div class="concludor-brand-copy"><span class="concludor-eyebrow">GLASSTRACK PRO / MIX STUDIO</span><h2 id="concludor-main-title">Concluidor <span>Mix</span></h2><p>Construye una sesión continua a tu manera.</p></div>
+          <div class="concludor-brand-copy"><span class="concludor-eyebrow">Glasstrack / MIX STUDIO</span><h2 id="concludor-main-title">Concluidor <span>Mix</span></h2><p>Construye una sesión continua a tu manera.</p></div>
         </div>
         <div class="concludor-header-actions">
           <span class="concludor-status" id="concludor-status" aria-live="polite"><i></i> LISTO PARA MEZCLAR</span>
@@ -3651,40 +4279,52 @@
       </button>
       <div class="app-info-body app-info-body-compact app-info-body-b84">
         <div class="app-info-header">
-          <span class="app-info-kicker">REPRODUCTOR MUSICAL LOCAL</span>
-          <h2>Glasstrack Pro</h2>
-          <p class="app-info-meta" id="app-info-version-label">Versión B90 · Buscador web y editor de letras</p>
+          
+          <div class="app-info-title-row">
+            <img id="app-info-rhythm-icon" class="app-info-rhythm-icon" src="img/favicon.png" alt="" aria-hidden="true" decoding="async">
+            <h2>Glasstrack</h2>
+          </div>
+          <p class="app-info-meta" id="app-info-version-label">Versión B107.7 · Correcciones de capas y experiencia móvil</p>
           <p class="app-info-meta">Creado y desarrollado por <b>Keylefs RT</b></p>
         </div>
 
         <div class="app-info-section">
-          <h4>Acerca de Glasstrack Pro</h4>
-          <p>Glasstrack Pro es un reproductor para escuchar y organizar música local con control sobre la biblioteca, los perfiles, las letras, el sonido y la apariencia. La interfaz utiliza paneles translúcidos y colores personalizables; los modos especiales son opcionales y no sustituyen el reproductor habitual.</p>
+          <h4>Acerca de Glasstrack</h4>
+          <p>Glasstrack es un reproductor para escuchar y organizar música local con control sobre la biblioteca, los perfiles, las letras, el sonido y la apariencia. La interfaz utiliza paneles translúcidos y colores personalizables; los modos especiales son opcionales y no sustituyen el reproductor habitual.</p>
         </div>
 
-        <div class="app-info-section" id="app-info-version-previous">
-          <h4>Versión anterior · B89</h4>
+        
+
+        
+
+        
+                <div class="app-info-section" id="app-info-version-current">
+          <h4>Esta actualización · B107.7 · Correcciones de capas y experiencia móvil</h4>
           <ul>
-            <li><b>Interfaz Celular:</b> ajustes de la barra compacta, el ancho visible y el panel de biblioteca para reducir desplazamientos inesperados en las distribuciones disponibles.</li>
-            <li><b>Distribución:</b> controles de tamaño, separación y márgenes con valores visibles y actualización inmediata de la vista previa.</li>
-            <li><b>Letras y calibración:</b> estado de traducción revisado para no tratar como traducidas las canciones que aún no tienen traducción calibrada.</li>
-            <li><b>Mini reproductor:</b> controles y preferencias conectados a la reproducción principal, conservando una sola instancia de audio.</li>
-            <li><b>Protección de biblioteca:</b> las correcciones de interfaz no deben borrar canciones, perfiles ni datos guardados.</li>
+            <li><b>Información del reproductor:</b> la ventana se muestra por encima de Ajustes generales al abrirla desde ese apartado; al cerrarla, Ajustes permanece disponible.</li>
+            <li><b>Capas de Ajustes móvil:</b> Modos y Experiencias, Modo Vehículo, Pantalla completa y Cuenta dejan de superponerse al panel de Ajustes. Los accesos recuperan su visibilidad al cerrar Ajustes.</li>
+            <li><b>Modos y Experiencias:</b> se actualiza el nombre del acceso y se retira el bloque de Accesos rápidos (EQ, Letras, Voz/Música, Modo Cine, Aleatorio y Repetir). Modo Estilo y Ambiente musical adaptativo se conservan.</li>
+            <li><b>Letras en celular:</b> se oculta únicamente el botón Modo Cine dentro del encabezado del panel Letras móvil. El botón y el Modo Cine de PC permanecen disponibles.</li>
+            <li><b>Reproductor completo móvil:</b> se conserva el fondo ambiental difuminado basado en la carátula actual, detrás de letras y controles. La preferencia existente se respeta y no se reinicia.</li>
+            <li><b>Historial:</b> se limita la información de versiones a la actualización actual y su versión anterior inmediata para evitar relleno y registros antiguos acumulados.</li>
+          </ul>
+          <p class="app-info-note">Validación de esta entrega: comprobaciones estáticas de JavaScript, CSS, estructura HTML, IDs y contenido del ZIP. La prueba integral con Chrome/Edge, audio real e IndexedDB del dispositivo debe completarse en el equipo donde se usa Glasstrack.</p>
+        </div>
+
+                <div class="app-info-section" id="app-info-version-b1075">
+          <h4>Versión anterior · B107.5 · Fondo ambiental y estabilidad del reproductor</h4>
+          <ul>
+            <li><b>Fondo ambiental móvil:</b> fondo difuminado y oscurecido derivado de la carátula de la canción, limitado al reproductor completo del teléfono y colocado detrás de letras, visualizador y controles.</li>
+            <li><b>Estabilidad de letras:</b> la fila mantiene las posiciones anterior, actual y siguiente sin desplazar la letra central cuando falta contenido en los extremos.</li>
+            <li><b>Cierre de herramientas:</b> al cerrar Vista completa móvil se cierran también Ecualizador y Voz/Música; Letras y Cola mantienen su cierre conjunto.</li>
+            <li><b>Biblioteca y capas:</b> Ocultos y Playlists siguen perteneciendo a Biblioteca y se ocultan temporalmente mientras el reproductor completo está abierto.</li>
+            <li><b>Protección:</b> sin galería nueva de visualizadores y sin reiniciar datos locales ni preferencias guardadas.</li>
           </ul>
         </div>
 
-        <div class="app-info-section" id="app-info-version-current">
-          <h4>Esta actualización · B90</h4>
-          <ul>
-            <li><b>Buscador de letras:</b> nuevo acceso debajo de «Personalizar letras» en «Calibrar Letras», con fuentes seleccionables de Letras.com, Google y Genius.</li>
-            <li><b>Iconos y nombres de fuentes:</b> admite iconos PNG y logotipos tipográficos pequeños en <code>img/fuentes-letras/</code>; si falta una imagen, conserva un respaldo visual.</li>
-            <li><b>Editor de letras:</b> permite pegar o corregir el texto de la canción activa sin sustituir el editor ni el almacenamiento existentes.</li>
-            <li><b>Limpieza rápida:</b> el botón «Limpiar letras» y el atajo Ctrl+b eliminan líneas vacías y espacios sobrantes, conservando el texto de los versos y las marcas de tiempo LRC.</li>
-            <li><b>Correcciones del parche B90:</b> el buscador queda por encima de «Calibrar Letras»; al cambiar de canción, la visualización de traducción vuelve a normal y el botón se actualiza según la canción actual.</li>
-            <li><b>Guardado:</b> el texto se guarda automáticamente y al pulsar Guardar o cerrar con la X. La búsqueda web se abre en otra pestaña, sin crear una segunda reproducción de audio.</li>
-          </ul>
-          <p class="app-info-note">B90 añade estas herramientas sobre la base B89 y reutiliza su almacenamiento de letras. La revisión estática no sustituye la prueba final en tu navegador con canciones reales.</p>
-        </div>
+
+
+
 
         <div class="app-info-section">
           <h4>Estado de la biblioteca</h4>
@@ -3707,6 +4347,30 @@
           <p>Desarrollado por <b>Keylefs RT</b>.</p>
         </div>
       </div>
+    </div>
+  </div>
+
+
+  <!-- B93: historial de escucha ampliado en una ventana propia -->
+  <div class="modal-overlay hidden" id="modal-listening-history" aria-hidden="true">
+    <div class="modal-window listening-history-window" role="dialog" aria-modal="true" aria-labelledby="listening-history-title">
+      <div class="modal-header listening-history-header">
+        <div>
+          <h3 id="listening-history-title">Historial de escucha</h3>
+          <p class="setting-desc-small">Registro local de canciones, artistas, reproducciones y tiempo escuchado.</p>
+        </div>
+        <button id="btn-close-listening-history" class="icon-btn" type="button" title="Cerrar historial" aria-label="Cerrar historial de escucha">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="stats-history-container" class="stats-history-container">
+              <div class="stats-history-table-wrap">
+                <table class="stats-history-table">
+                  <thead><tr><th>Día</th><th>Canción</th><th>Artista</th><th>Reproducciones</th><th>Tiempo</th></tr></thead>
+                  <tbody id="stat-history-rows"><tr><td colspan="5">Todavía no hay historial registrado.</td></tr></tbody>
+                </table>
+              </div>
+            </div>
     </div>
   </div>
 
@@ -3827,17 +4491,17 @@
   </div>
 
 <!-- =========================================================
-     GLASSTRACK PRO — MODO VISUAL
+     Glasstrack — MODO VISUAL
      Reproductor visual inspirado en el layout del video/imagen de referencia.
      No es editor: reutiliza la reproducción real de Glasstrack.
      ========================================================= -->
-<section id="visual-mode" class="visual-mode" aria-hidden="true" aria-label="Modo Visual">
+<section id="visual-mode" class="visual-mode" aria-hidden="true" aria-label="Modo Estilo">
   <div id="visual-mode-bg-cover" class="visual-mode-bg-cover" aria-hidden="true"></div>
   <video id="visual-mode-bg-video" class="visual-mode-bg-video" muted loop playsinline aria-hidden="true"></video>
   <div class="visual-mode-bg-vignette" aria-hidden="true"></div>
   <div class="visual-mode-bg-grid" aria-hidden="true"></div>
 
-  <button id="visual-mode-close" class="visual-mode-close" type="button" aria-label="Cerrar Modo Visual" title="Cerrar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+  <button id="visual-mode-close" class="visual-mode-close" type="button" aria-label="Cerrar Modo Estilo" title="Cerrar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
 
   <div class="visual-mode-status" aria-hidden="true">
     <span class="visual-mode-dot"></span>
@@ -4031,6 +4695,7 @@
         <button id="visual-mode-prev" type="button" aria-label="Anterior" title="Anterior">◀◀</button>
         <button id="visual-mode-play" class="visual-mode-play" type="button" aria-label="Reproducir o pausar" title="Reproducir o pausar"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></svg></button>
         <button id="visual-mode-next" type="button" aria-label="Siguiente" title="Siguiente">▶▶</button>
+        <button id="btn-visual-mode-ab-repeat" class="ab-view-button" type="button" title="Repetición A–B: marcar inicio" aria-label="Repetición A–B: marcar inicio" aria-pressed="false"><span class="ab-view-label">A–B</span></button>
       </div>
 
       <div class="visual-mode-volume">
@@ -4053,9 +4718,148 @@
   </div>
 </section>
 
-  <script src="script.js?v=glasstrack-b90-lyrics-search-patch-20261024"></script>
+  <!-- B104: centro de perfiles de creadores musicales. Se añade como módulo independiente. -->
+  <section id="creator-profile-modal" class="gt-creator-modal hidden" role="dialog" aria-modal="true" aria-labelledby="creator-profile-name" aria-hidden="true">
+    <div class="gt-creator-backdrop" data-creator-close></div>
+    <div class="gt-creator-dialog" role="document">
+      <header class="gt-creator-topbar">
+        <div class="gt-creator-brand"><span class="gt-creator-brand-mark">♪</span><span>GLASSTRACK <small>CONOCIMIENTO DEL CREADOR</small></span></div>
+        <div class="gt-creator-top-actions">
+          <button type="button" id="creator-style-btn" class="gt-creator-icon-btn" title="Colores y tipografía del perfil" aria-label="Abrir paleta de colores y tipografía" aria-expanded="false" aria-controls="creator-style-panel"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.4a2.6 2.6 0 0 0 1.7-4.6 1.7 1.7 0 0 1 1.1-3H18a3 3 0 0 0 3-3c0-4.1-4-7.4-9-7.4Z"/><circle cx="7.5" cy="10" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg></button>
+          <button type="button" id="creator-refresh-btn" class="gt-creator-icon-btn" title="Investigar o actualizar perfil" aria-label="Investigar o actualizar perfil">↻</button>
+          <button type="button" id="creator-close-btn" class="gt-creator-icon-btn" title="Cerrar perfil" aria-label="Cerrar perfil">×</button>
+        </div>
+      </header>
+      <section id="creator-style-panel" class="gt-creator-style-panel hidden" aria-label="Personalidad visual del creador">
+        <div class="gt-creator-style-panel-head"><div><strong>Personalidad visual</strong><small id="creator-style-source">Paleta sugerida a partir de la estética musical disponible.</small></div><button type="button" id="creator-style-close" class="gt-creator-style-close" aria-label="Cerrar paleta">×</button></div>
+        <div class="gt-creator-style-group"><span>Color de acento</span><div id="creator-style-swatches" class="gt-creator-style-swatches">
+          <button type="button" class="gt-creator-swatch" data-creator-color="#B99BE5" aria-label="Lavanda" title="Lavanda"></button>
+          <button type="button" class="gt-creator-swatch" data-creator-color="#58B6D2" aria-label="Azul océano" title="Azul océano"></button>
+          <button type="button" class="gt-creator-swatch" data-creator-color="#D48A9B" aria-label="Rosa" title="Rosa"></button>
+          <button type="button" class="gt-creator-swatch" data-creator-color="#D0A45F" aria-label="Dorado" title="Dorado"></button>
+          <button type="button" class="gt-creator-swatch" data-creator-color="#83B58D" aria-label="Verde" title="Verde"></button>
+          <button type="button" class="gt-creator-swatch" data-creator-color="#D07858" aria-label="Terracota" title="Terracota"></button>
+        </div></div>
+        <div class="gt-creator-style-group"><span>Tipografía del perfil</span><div id="creator-style-fonts" class="gt-creator-style-fonts">
+          <button type="button" data-creator-font="modern">Moderna</button><button type="button" data-creator-font="editorial">Editorial</button><button type="button" data-creator-font="condensed">Compacta</button><button type="button" data-creator-font="mono">Digital</button>
+        </div></div>
+        <p class="gt-creator-style-note">Es una propuesta visual basada en géneros y material gráfico, no una preferencia personal atribuida al artista sin fuente.</p>
+      </section>
+      <div class="gt-creator-explorebar" role="search" aria-label="Descubrir creadores musicales">
+        <div class="gt-creator-explore-copy"><strong>Buscar creador</strong><small>Artistas, productores y compositores, aunque no estén en tu biblioteca.</small></div>
+        <div class="gt-creator-explore-input"><input id="creator-global-search" type="search" maxlength="120" autocomplete="off" placeholder="Nombre del artista, productor o compositor"><button type="button" id="creator-global-search-btn">Buscar</button></div>
+      </div>
+      <main class="gt-creator-scroll">
+        <section class="gt-creator-hero" id="creator-profile-hero">
+          <div class="gt-creator-hero-shade"></div>
+          <div class="gt-creator-hero-content">
+            <div class="gt-creator-avatar-wrap"><img id="creator-profile-avatar" class="gt-creator-avatar" alt="Imagen del creador" src=""></div>
+            <div class="gt-creator-identity">
+              <div class="gt-creator-eyebrow" id="creator-profile-kind">PERFIL MUSICAL</div>
+              <h2 id="creator-profile-name">Creador desconocido</h2>
+              <p id="creator-profile-realname" class="gt-creator-realname hidden"></p>
+              <div class="gt-creator-status-row"><span id="creator-profile-status" class="gt-creator-status">Perfil local</span><span id="creator-profile-confidence" class="gt-creator-confidence">Información pendiente</span></div>
+              <div class="gt-creator-completeness"><div><span>Conocimiento del creador</span><strong id="creator-profile-completeness-label">0%</strong></div><div class="gt-creator-completeness-track"><i id="creator-profile-completeness-fill"></i></div></div>
+            </div>
+          </div>
+          <div class="gt-creator-hero-credit"><span id="creator-profile-image-credit">Foto de perfil: fuente pendiente</span><span class="gt-creator-hero-credit-separator">·</span><span id="creator-profile-hero-credit">Fondo artístico independiente: pendiente</span></div>
+        </section>
+
+        <section class="gt-creator-section gt-creator-image-vault-section">
+          <div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">ALMACÉN VISUAL</span><h3>Fotografías del creador</h3></div><span id="creator-profile-image-count" class="gt-creator-local-pill">0 imágenes</span></div>
+          <div id="creator-profile-image-gallery" class="gt-creator-image-gallery"><span class="gt-creator-muted">Las fotografías del perfil, cabecera y galería aparecerán aquí con sus fuentes y licencias.</span></div>
+          <p class="gt-creator-data-note">El almacén guarda referencias y atribuciones en IndexedDB. Las imágenes con restricciones se muestran desde su fuente original, sin copiar archivos protegidos.</p>
+        </section>
+
+        <section class="gt-creator-section gt-creator-social-section">
+          <div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">PRESENCIA PÚBLICA</span><h3>Plataformas y enlaces</h3></div><span id="creator-profile-updated" class="gt-creator-updated">Sin investigar</span></div>
+          <div id="creator-profile-links" class="gt-creator-platform-links"><span class="gt-creator-muted">Los enlaces oficiales aparecerán cuando se verifiquen.</span></div>
+          <div id="creator-profile-external-metrics" class="gt-creator-external-metrics"></div>
+          <div id="creator-profile-spotify-monthly" class="gt-creator-monthly-panel"></div>
+          <div id="creator-profile-metric-history" class="gt-creator-metric-history"></div>
+          <p class="gt-creator-data-note">Las reproducciones, visualizaciones, seguidores y popularidad son métricas distintas. Cada cifra conserva la plataforma, su fuente y la fecha de consulta; no se suman entre plataformas.</p>
+        </section>
+
+        <section class="gt-creator-section gt-creator-spotify-catalog-section">
+          <div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">CATÁLOGOS MUSICALES</span><h3>Canciones y lanzamientos</h3></div><a id="creator-profile-spotify-link" class="gt-creator-section-external" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">Abrir Spotify ↗</a></div>
+          <div class="gt-creator-subsection-title">Canciones encontradas en Spotify</div>
+          <div id="creator-profile-spotify-tracks" class="gt-creator-catalog-grid"><span class="gt-creator-muted">Conecta Spotify para consultar su catálogo disponible.</span></div>
+          <div class="gt-creator-subsection-title">Lanzamientos de Spotify y Apple Music</div>
+          <div id="creator-profile-spotify-albums" class="gt-creator-album-grid"><span class="gt-creator-muted">Los lanzamientos aparecerán cuando la fuente los proporcione.</span></div>
+          <p class="gt-creator-data-note">La selección de canciones del catálogo no se etiqueta como ranking oficial si la API no proporciona una clasificación vigente.</p>
+        </section>
+
+        <section class="gt-creator-section gt-creator-youtube-section">
+          <div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">YOUTUBE</span><h3>Videos musicales destacados</h3></div><a id="creator-profile-youtube-channel" class="gt-creator-section-external" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">Abrir canal ↗</a></div>
+          <div id="creator-profile-youtube-videos" class="gt-creator-video-grid"><span class="gt-creator-muted">Con una clave de YouTube Data API y un canal confirmado, Glasstrack podrá mostrar videos y sus visualizaciones.</span></div>
+        </section>
+
+        <section class="gt-creator-section">
+          <div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">BIOGRAFÍA Y TRAYECTORIA</span><h3>Acerca del creador</h3></div></div>
+          <p id="creator-profile-bio" class="gt-creator-bio">Glasstrack buscará información biográfica pública y profesional sobre este creador.</p>
+          <div id="creator-profile-facts" class="gt-creator-facts"></div>
+        </section>
+
+        <section class="gt-creator-section">
+          <div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">TU BIBLIOTECA</span><h3>Tu actividad con este creador</h3></div><span class="gt-creator-local-pill">SOLO TU PERFIL</span></div>
+          <div class="gt-creator-stat-grid">
+            <article class="gt-creator-stat-card"><span>Reproducciones</span><strong id="creator-stat-plays">0</strong><small>En tu biblioteca</small></article>
+            <article class="gt-creator-stat-card"><span>Tiempo escuchado</span><strong id="creator-stat-time">0 min</strong><small>Tiempo registrado localmente</small></article>
+            <article class="gt-creator-stat-card"><span>Primera escucha</span><strong id="creator-stat-first">—</strong><small>Según tu historial</small></article>
+            <article class="gt-creator-stat-card"><span>Última escucha</span><strong id="creator-stat-last">—</strong><small>Según tu historial</small></article>
+          </div>
+          <div class="gt-creator-habit-row"><span>Momento en que más lo escuchas</span><strong id="creator-profile-habit">Aún sin datos suficientes</strong></div>
+          <div class="gt-creator-mode-title">¿Cómo lo escuchaste?</div>
+          <div id="creator-profile-mode-stats" class="gt-creator-mode-stats"></div>
+          <p class="gt-creator-data-note">Los conteos por modo empiezan a registrarse desde B104. Los datos anteriores se muestran solo cuando pueden reconstruirse del historial existente.</p>
+        </section>
+
+        <section class="gt-creator-section">
+          <div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">MÚSICA RELACIONADA</span><h3>Canciones en tu biblioteca</h3></div><span id="creator-profile-local-count" class="gt-creator-local-pill">0 canciones</span></div>
+          <div id="creator-profile-tracks" class="gt-creator-track-list"><span class="gt-creator-muted">Todavía no hay canciones locales asociadas.</span></div>
+          <div class="gt-creator-external-search"><span>¿Buscas más música?</span><a id="creator-youtube-search" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">Buscar en YouTube ↗</a></div>
+        </section>
+
+        <section class="gt-creator-section gt-creator-related-section">
+          <div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">DESCUBRIMIENTO</span><h3>Creadores relacionados</h3></div><a id="creator-profile-fans-link" class="gt-creator-section-external" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">Fans también escuchan ↗</a></div>
+          <div id="creator-profile-related" class="gt-creator-related-grid"><span class="gt-creator-muted">Aquí aparecerán colaboradores y artistas conectados con tu biblioteca.</span></div>
+        </section>
+
+        <section class="gt-creator-section">
+          <div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">CRÉDITOS MUSICALES</span><h3>Personas y colaboraciones</h3></div></div>
+          <div id="creator-profile-credits" class="gt-creator-credit-list"><span class="gt-creator-muted">Los créditos se completarán con los metadatos y las fuentes encontradas.</span></div>
+          <div class="gt-creator-section-heading gt-creator-discography-heading"><div><span class="gt-creator-kicker">LANZAMIENTOS</span><h3>Discografía encontrada</h3></div></div>
+          <div id="creator-profile-discography" class="gt-creator-release-list"><span class="gt-creator-muted">Discografía pendiente de investigar.</span></div>
+        </section>
+
+        <section class="gt-creator-section gt-creator-source-section">
+          <div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">INVESTIGACIÓN AUTOMÁTICA</span><h3>Fuentes y actualización</h3></div></div>
+          <div class="gt-creator-research-row"><span id="creator-research-status" role="status" aria-live="polite">Perfil básico creado desde tu biblioteca.</span><button type="button" id="creator-research-library-btn" class="gt-creator-secondary-btn">Investigar biblioteca</button></div>
+          <div id="creator-profile-sources" class="gt-creator-sources"><span class="gt-creator-muted">Fuentes todavía no consultadas.</span></div>
+          <div id="creator-profile-candidates" class="gt-creator-candidates" aria-live="polite"></div>
+          <details class="gt-creator-connectors">
+            <summary>Conexiones opcionales para ampliar resultados</summary>
+            <div class="gt-creator-connector-body">
+              <label for="creator-spotify-client-id">Spotify Client ID <span>(opcional)</span></label>
+              <input id="creator-spotify-client-id" type="text" maxlength="120" autocomplete="off" placeholder="Client ID de tu aplicación Spotify">
+              <div class="gt-creator-redirect-row"><span>Redirect URI de esta instalación</span><code id="creator-spotify-redirect">—</code></div>
+              <button type="button" id="creator-connect-spotify-btn" class="gt-creator-secondary-btn">Conectar Spotify con PKCE</button>
+              <span id="creator-spotify-connection-status" class="gt-creator-connector-help">Spotify requiere una aplicación propia y una Redirect URI registrada exactamente igual. No se utiliza Client Secret en el navegador.</span>
+              <label for="creator-youtube-api-key">YouTube Data API Key <span>(opcional)</span></label>
+              <input id="creator-youtube-api-key" type="password" maxlength="220" autocomplete="off" placeholder="Clave API restringida para YouTube Data API">
+              <button type="button" id="creator-save-youtube-key-btn" class="gt-creator-secondary-btn">Guardar clave solo en esta sesión</button>
+              <span class="gt-creator-connector-help">Sin esta clave se abrirá la búsqueda pública de YouTube, pero no se inventarán visualizaciones ni suscriptores. Restringe la clave a YouTube Data API y al origen de tu instalación.</span>
+            </div>
+          </details>
+        </section>
+      </main>
+      <footer class="gt-creator-footer"><span>Las fichas y tus estadísticas se guardan localmente. Las imágenes y consultas externas pueden necesitar Internet.</span></footer>
+    </div>
+  </section>
+
+  <script src="script.js?v=b1077-bugfix-1-20261215"></script>
 <!-- =========================================================
-     GLASSTRACK PRO — VISUAL OVERLAY STUDIO
+     Glasstrack — VISUAL OVERLAY STUDIO
      Editor independiente: no modifica el reproductor normal.
      ========================================================= -->
 
@@ -4063,7 +4867,7 @@
 
 
 <!-- =========================================================
-     GLASSTRACK PRO — STAGE MANAGER
+     Glasstrack — STAGE MANAGER
      BLOQUE 1: HTML
      Pegar inmediatamente antes de </body>
      ========================================================= -->

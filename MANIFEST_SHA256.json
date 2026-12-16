@@ -1,0 +1,484 @@
+{
+  "product": "Glasstrack Pro B107 — Estabilidad de capas móviles",
+  "base": "Glasstrack Pro B106.1 Tanda 3 Mobile Full Player Redesign (2026-12-12)",
+  "build_date": "2026-12-12",
+  "algorithm": "SHA-256",
+  "file_count": 95,
+  "files": [
+    {
+      "path": "Bridge/OPEN_WIDGET.bat",
+      "size_bytes": 56,
+      "sha256": "3cdcf0b409f3b03914e88da463be097d7031bd1700447d48bbad7b936cb0aea7"
+    },
+    {
+      "path": "Bridge/START_Glasstrack_Connect.bat",
+      "size_bytes": 664,
+      "sha256": "c5c4a0c464c655fc6794d6f3e122bcbe6925b4e4f0b0d430d1c520c218b7c6f6"
+    },
+    {
+      "path": "Bridge/bridge_config.json",
+      "size_bytes": 355,
+      "sha256": "3a07de822e31b0308a1b7c8ceec2c9b3abd950f8bdc99ffe7e5d94e8e7f7afaf"
+    },
+    {
+      "path": "Bridge/examples/client-demo.html",
+      "size_bytes": 1192,
+      "sha256": "9b2d5b4faf166cc2a2bb1de884f07763241a0024d562ce70c6122bf42d701018"
+    },
+    {
+      "path": "Bridge/glasstrack_connect.py",
+      "size_bytes": 15364,
+      "sha256": "cc0fdd8e81378b638b28bc70ead3fd32bc1283096015767767bf640af3936122"
+    },
+    {
+      "path": "Bridge/widget.css",
+      "size_bytes": 2813,
+      "sha256": "80b5817181695ac0c33788325437f8709cf071098e01405871f017d373f2a102"
+    },
+    {
+      "path": "Bridge/widget.html",
+      "size_bytes": 1898,
+      "sha256": "0a80b7aff64a61703aa06cff714eaf06a9fc18061e44e409271982a91fd29a6c"
+    },
+    {
+      "path": "Bridge/widget.js",
+      "size_bytes": 5131,
+      "sha256": "f2021372dad1ad20c83bcf2646f0540ddc70f3f3cc3c9664ff3c87e0b36f4173"
+    },
+    {
+      "path": "CHANGELOG_B102.md",
+      "size_bytes": 933,
+      "sha256": "c1437ef1fc5a24bdb36a8337fb2b69d67c402a737cbb279a7dc2b540d435c412"
+    },
+    {
+      "path": "CHANGELOG_B102_2.md",
+      "size_bytes": 1771,
+      "sha256": "56e001fe6531595c1a72aff339d3ebb5e84a1e70dbb3fc98cfd934a9a37e3e5e"
+    },
+    {
+      "path": "CHANGELOG_B102_3.md",
+      "size_bytes": 922,
+      "sha256": "b1e2cdf294a423362f0795fc9bb63d2115da7faa2e07e869a4fbff2c5ef5e093"
+    },
+    {
+      "path": "CHANGELOG_B103_1_PREBETA.md",
+      "size_bytes": 2025,
+      "sha256": "ab1d6384ce81dfe0e2f5a12de9426210ce57ebd450135bed0092ae400c675e31"
+    },
+    {
+      "path": "CHANGELOG_B103_PREBETA.md",
+      "size_bytes": 1905,
+      "sha256": "77fbdbea78048babc6adb675ff5c7cac7770b3fc1b5fabed289b7ca57b0ea5d7"
+    },
+    {
+      "path": "CHANGELOG_B104_SMART_CREATOR_INTELLIGENCE.md",
+      "size_bytes": 2262,
+      "sha256": "a10ea72a92107122863ec4438fe2f13391b77e87e169549c306b3ee75bc1e405"
+    },
+    {
+      "path": "CHANGELOG_B105_SMART_CREATOR_KNOWLEDGE.md",
+      "size_bytes": 2801,
+      "sha256": "fba82b3a92b239ed749a2e898678751033a5c46539dd2fe71db624d65126a497"
+    },
+    {
+      "path": "CHANGELOG_B106_1_REBUILD.md",
+      "size_bytes": 1721,
+      "sha256": "a3719784e07331b755e6c63d9cfd78a8afd9d23722d9f4c8c5c2d364bcdca08e"
+    },
+    {
+      "path": "CHANGELOG_B106_1_TANDA_1_OVERLAY_BUGFIX.md",
+      "size_bytes": 1071,
+      "sha256": "60bd6a90745f10c6d14834d3d56d1813c349e3741d503e652c2d973441b4d228"
+    },
+    {
+      "path": "CHANGELOG_B106_1_TANDA_1_PC_THEATER_OVERLAY_BUGFIX.md",
+      "size_bytes": 3933,
+      "sha256": "86b9be1b6249fef0dee358bfc0cc97b2e6604e28592b8d0b6fb551a5d499538c"
+    },
+    {
+      "path": "CHANGELOG_B106_1_TANDA_2.md",
+      "size_bytes": 2280,
+      "sha256": "2743775105ea229b757e4302fbd657b2101dfebd2f09bfea61f4151ddff11461"
+    },
+    {
+      "path": "CHANGELOG_B106_1_TANDA_2_1.md",
+      "size_bytes": 1854,
+      "sha256": "c7b497bd20f019c6edc85a39a9982ec73389e22934eea8eeabf6c4fc02eb2f8d"
+    },
+    {
+      "path": "CHANGELOG_B106_1_TANDA_3.md",
+      "size_bytes": 1772,
+      "sha256": "a0faaf73c01edec59035d98038b02abbdb1f2ac65795b57357e45be2b69909f6"
+    },
+    {
+      "path": "CHANGELOG_B106_SMART_CREATOR_KARAOKE_DEBUG.md",
+      "size_bytes": 1582,
+      "sha256": "f74fc8f59d4ebfc8e47d39a92755fbcde009db1427d40c02271810ace6197a40"
+    },
+    {
+      "path": "CHANGELOG_B107.md",
+      "size_bytes": 2719,
+      "sha256": "294e9bc9c9afaf8b4a59fba8819ed904a65ca9b2cbbb5350892730209086fc90"
+    },
+    {
+      "path": "CHANGELOG_COMPLETE_UPDATE.md",
+      "size_bytes": 11181,
+      "sha256": "55e089b3b6677bda7e63cad2a9edf9d8bef7754c028b442730798d38572e814a"
+    },
+    {
+      "path": "Docs/B102_2_CINEMA_LAYOUT_REPAIR.md",
+      "size_bytes": 2776,
+      "sha256": "76e82e67c2f9de509f7d61b217694588e1d7bca86a4811a180d96a4416a9838d"
+    },
+    {
+      "path": "Docs/B102_MODO_CINE_SCROLL_FIX.md",
+      "size_bytes": 1851,
+      "sha256": "a3a5bcc16b5d39f5108f966062a47c96d89452e864cf960e045a7846e56d48b3"
+    },
+    {
+      "path": "Docs/B103_1_BUILD_AUDIT.md",
+      "size_bytes": 1709,
+      "sha256": "f026bf239b45472b69cf8bb8d11d78f74372886199988b1f80564aa0c687265d"
+    },
+    {
+      "path": "Docs/B103_1_PLAYER_UI_DEBUG_FIX.md",
+      "size_bytes": 2734,
+      "sha256": "b7b7233a2bf8d8d2f357897753d1c408f9465021bab4fb7a3a84cdf591b3705a"
+    },
+    {
+      "path": "Docs/B103_1_PREBETA_TEST_MATRIX.json",
+      "size_bytes": 2230,
+      "sha256": "652a55d29856c61b91962e69767870a2fb92df05fda874045abcb56a9fb2ebc5"
+    },
+    {
+      "path": "Docs/B103_1_PREBETA_VALIDACION.md",
+      "size_bytes": 2251,
+      "sha256": "ed15c5c600ac1d82459fda8473dedbc696d42b2d2c08c21a06f3a8bd84a4055a"
+    },
+    {
+      "path": "Docs/B103_PREBETA_TEST_MATRIX.json",
+      "size_bytes": 7938,
+      "sha256": "714d9236f15dba5c3daec23d624fb082365ec290f690e9a80687ab9c30234c66"
+    },
+    {
+      "path": "Docs/B103_PREBETA_VALIDACION.md",
+      "size_bytes": 2790,
+      "sha256": "0690940aa6798380adf4c7d1649f4d1a28c2a26d98ad032cc4df31f71f2bf27e"
+    },
+    {
+      "path": "Docs/B104_SMART_CREATOR_INTELLIGENCE.md",
+      "size_bytes": 4302,
+      "sha256": "47785107a33d253063a3e14ef1e8480f381b35b57c6ac00f8b27d1947eb85bb6"
+    },
+    {
+      "path": "Docs/B104_TEST_MATRIX.json",
+      "size_bytes": 3794,
+      "sha256": "8ebeaa77a7fa17575632bd667301268253f0251311d0d0db29d49a1ea483200d"
+    },
+    {
+      "path": "Docs/B104_VALIDACION.md",
+      "size_bytes": 4336,
+      "sha256": "ad18a099f30512206fadb6029e07b0229fee743d370f0168bbabbfb0abeea8af"
+    },
+    {
+      "path": "Docs/B105_TEST_MATRIX.json",
+      "size_bytes": 3007,
+      "sha256": "280b97a91b3fd57e33ae04dac80624c0bfc11ae135d1e44783265f73a931db62"
+    },
+    {
+      "path": "Docs/B105_VALIDACION.md",
+      "size_bytes": 2528,
+      "sha256": "d3576efbd5746c36a20176e86ca5884f87e67bf2c0235aba01024ba8e76bc834"
+    },
+    {
+      "path": "Docs/B106_1_REBUILD_TEST_MATRIX.json",
+      "size_bytes": 1318,
+      "sha256": "4b8b821ca3721b7600e642524a94b49c2074951bc994049466b383973171de8c"
+    },
+    {
+      "path": "Docs/B106_1_REBUILD_VALIDACION.md",
+      "size_bytes": 2909,
+      "sha256": "0dcce3153ec3ef63bbb8156f019c38a3da454247650b4016cedab54b779dff3b"
+    },
+    {
+      "path": "Docs/B106_1_TANDA_1_TEST_MATRIX.json",
+      "size_bytes": 3115,
+      "sha256": "71e8608615f1ad1dbe6eba5fd313415268e02b5fb65695304a137fb7cb506473"
+    },
+    {
+      "path": "Docs/B106_1_TANDA_1_VALIDACION.md",
+      "size_bytes": 3230,
+      "sha256": "cf8855e6860b8a0963360c8176e43996bd475703aa27daaf6ce21d94d3d4d067"
+    },
+    {
+      "path": "Docs/B106_1_TANDA_2_1_TEST_MATRIX.json",
+      "size_bytes": 1843,
+      "sha256": "408e97200a68028003cb39444978e13ae450e50f651ef94cd517c6249bbe2b9c"
+    },
+    {
+      "path": "Docs/B106_1_TANDA_2_1_VALIDACION.md",
+      "size_bytes": 2872,
+      "sha256": "db091338736401935021e5176af8e4842abb7572c2c2018d87c80ece3e0aaa07"
+    },
+    {
+      "path": "Docs/B106_1_TANDA_2_TEST_MATRIX.json",
+      "size_bytes": 2878,
+      "sha256": "ec373eb4d343c98f22e5683ab464ac0c49497e73a7e1a6e20535d9bed33180f4"
+    },
+    {
+      "path": "Docs/B106_1_TANDA_2_VALIDACION.md",
+      "size_bytes": 3459,
+      "sha256": "b32e6b8734e85a76f7e8d4caeec5c60ef5fd4dde2366a1f47e65d25952c9aa57"
+    },
+    {
+      "path": "Docs/B106_1_TANDA_3_TEST_MATRIX.json",
+      "size_bytes": 3434,
+      "sha256": "9def17ab3663f4a3360ef530a7f601c4c383da20302db166534171957f99675f"
+    },
+    {
+      "path": "Docs/B106_1_TANDA_3_VALIDACION.md",
+      "size_bytes": 3579,
+      "sha256": "1377dab636ec6c4ab91a481c940b745d5aa9db71ba56e30a02eeff3a159aff12"
+    },
+    {
+      "path": "Docs/B106_TEST_MATRIX.json",
+      "size_bytes": 1421,
+      "sha256": "5d2c848ff67150ba108a61f7b90df29a0e1fe704ca782f88674dd6dc8bbe1561"
+    },
+    {
+      "path": "Docs/B106_VALIDACION.md",
+      "size_bytes": 2262,
+      "sha256": "42f06019bf1bf92f2495ba264152c96d75b1f3f36d31fb9537b8098d4ed4c357"
+    },
+    {
+      "path": "Docs/B107_TEST_MATRIX.json",
+      "size_bytes": 2444,
+      "sha256": "fad666d32be133f7110c6b6972b1f0c7208f986c20635f5e9151565e6010ab97"
+    },
+    {
+      "path": "Docs/B107_VALIDACION.md",
+      "size_bytes": 2537,
+      "sha256": "78ef5bc1b05642ce207bb5cd30d92cfa914367e35a05ad10f35e68b8858b1bb3"
+    },
+    {
+      "path": "Docs/COMPATIBILIDAD_NUSA_WINDOWS.md",
+      "size_bytes": 4313,
+      "sha256": "4139c6471d248dcffb634c812d3a50bdf6d55c968e223937e31c973e502d16ef"
+    },
+    {
+      "path": "Docs/MODO_CINE_TEMAS_Y_AURORA.md",
+      "size_bytes": 2918,
+      "sha256": "c3b1f1fcb1883758108b67d26aa958070bf9012d469924228e07b8efdebd0771"
+    },
+    {
+      "path": "Docs/PROTOCOLO_API.md",
+      "size_bytes": 4708,
+      "sha256": "3b5c6fb387e7d862bd2def8ccdc8b9eff8078250d1ac6f56bbd2b10828cd78c7"
+    },
+    {
+      "path": "Docs/PRUEBAS_B102_2.md",
+      "size_bytes": 1377,
+      "sha256": "5e6ca653d273cfd9334eb553245caad7cea8e4ae105cabb0a4c31596259fedbc"
+    },
+    {
+      "path": "Docs/PRUEBAS_B102_3.md",
+      "size_bytes": 2240,
+      "sha256": "54450a795d59d147bdbf9270d870d6ad4d7e80dc7cce3e4f898c4a0b95b9b2e3"
+    },
+    {
+      "path": "Docs/PRUEBAS_B102_3_AUTOMATIZADAS.json",
+      "size_bytes": 19203,
+      "sha256": "8648d815ddd0ca404b89932d71d37e6bb3ceacf03f381da35c137ce85582205b"
+    },
+    {
+      "path": "Docs/PRUEBAS_B102_3_AUTOMATIZADAS_RESULTADO.txt",
+      "size_bytes": 199,
+      "sha256": "144e132fde776ecf840cc3fbdf1ab4f25bf83983727f8f2ecbee3687df5e8415"
+    },
+    {
+      "path": "Docs/PRUEBAS_Y_LIMITACIONES.md",
+      "size_bytes": 5169,
+      "sha256": "3443e04587caf893affffeb8999c9663b445a967866008fdc81b57bd4f6a6b2b"
+    },
+    {
+      "path": "Docs/Previews/B103_1_MOBILE_BIBLIOTECA.png",
+      "size_bytes": 109525,
+      "sha256": "1ae8475dae1081094728ccf3cbca0805b222626fcd7aaeb2f8c073bb020aa68d"
+    },
+    {
+      "path": "Docs/Previews/B103_1_MOBILE_REPRODUCTOR_COMPLETO.png",
+      "size_bytes": 191603,
+      "sha256": "249f2e161405c61c1d95ee88f0a23b2c0009f8933f46d55403da5a3d7cf84873"
+    },
+    {
+      "path": "Docs/Previews/B103_1_PC_VISTA_DIVIDIDA.png",
+      "size_bytes": 449343,
+      "sha256": "32e195967d367437d30f86ed3bab6bbd2c05b0799a3d684b10a5e48177cd33b0"
+    },
+    {
+      "path": "Docs/Previews/B103_MOBILE_BIBLIOTECA.png",
+      "size_bytes": 101615,
+      "sha256": "eeffd704b2c2822d472a087afff15958a973fb49cccfa5d0e83cdb3b395efd59"
+    },
+    {
+      "path": "Docs/Previews/B103_MOBILE_REPRODUCTOR_COMPLETO.png",
+      "size_bytes": 57863,
+      "sha256": "47134fdd0f620cd8243ad1b46859f3c43690f04750cb2221c1607af7f340be04"
+    },
+    {
+      "path": "Docs/Previews/B103_PC_VISTA_DIVIDIDA.png",
+      "size_bytes": 141383,
+      "sha256": "c3df79da0462958c280891d178162ae3f2e56ea5ce31b7ad579020774b300e36"
+    },
+    {
+      "path": "Docs/Previews/B104_SMART_CREATOR_PROFILE.png",
+      "size_bytes": 727298,
+      "sha256": "8b4bab509094730b6db143ab0dd23154da4c074f317b17f4c2dd221b8b7ac4c8"
+    },
+    {
+      "path": "Docs/Previews/B104_SMART_CREATOR_PROFILE_MOVIL.png",
+      "size_bytes": 389474,
+      "sha256": "92e1136d6b587b49217e03ee63356515f1e90248f9d9df92eb740ed42113ecb7"
+    },
+    {
+      "path": "Docs/Previews/B105_DEMO_AVATAR.svg",
+      "size_bytes": 500,
+      "sha256": "90c2490acd6d18d12f5dc82d6297cc25380a31e8b8f06c18e366500d228c52f9"
+    },
+    {
+      "path": "Docs/Previews/B105_DEMO_HERO.svg",
+      "size_bytes": 1443,
+      "sha256": "66ae6da8478f567d249a1df329e1c647165a890a704a7e4c2023063fedd25521"
+    },
+    {
+      "path": "Docs/Previews/B105_SMART_CREATOR_DESKTOP.png",
+      "size_bytes": 526943,
+      "sha256": "2582e0eb2eacfa2d614af972818a679ebdb26a2a9ffa0a5940e5d05718dae09b"
+    },
+    {
+      "path": "Docs/Previews/B105_SMART_CREATOR_DETAIL.png",
+      "size_bytes": 301582,
+      "sha256": "d203e5869b9f72f4a23f7bc1c81c1b3f9ce4ea7ad7e7aeefc4d18009c0c166a0"
+    },
+    {
+      "path": "Docs/Previews/B105_SMART_CREATOR_MOVIL.png",
+      "size_bytes": 238928,
+      "sha256": "af624f141c91eee6052beb534dee1195e48d87ca53b175a6c0fc9044785c0431"
+    },
+    {
+      "path": "Docs/Previews/B105_SMART_CREATOR_PREVIEW.html",
+      "size_bytes": 18825,
+      "sha256": "c8fcf096e284fa19cf58dc31282ae06b3a7658aa3d60b2d2b42f3768ef879c6b"
+    },
+    {
+      "path": "Docs/Previews/B106_KARAOKE_CALIBRACION.png",
+      "size_bytes": 130874,
+      "sha256": "a0ae83157f8323a0927d4c68fcf2ff1694742c371b6bfc17792b234a171603ff"
+    },
+    {
+      "path": "Docs/Previews/B106_SMART_CREATOR_ESCRITORIO.png",
+      "size_bytes": 507432,
+      "sha256": "32fbcbacca34c2923b8a31ca6679f8b1818eb276d9be36e40903eef7827aa7b6"
+    },
+    {
+      "path": "Docs/Previews/B106_SMART_CREATOR_MOVIL.png",
+      "size_bytes": 270537,
+      "sha256": "df5b921b182c899db887cb8eda9c2341c77cc407940eacf513b46aadd01e15c3"
+    },
+    {
+      "path": "Docs/Previews/B106_SMART_CREATOR_PALETA.png",
+      "size_bytes": 529161,
+      "sha256": "4444ec3293fc3354bdb3de11a130d7c4794e9e2d0e33cc2d95f1c433a65c7129"
+    },
+    {
+      "path": "Docs/References/B1061_REFERENCE_MOBILE_PLAYER.png",
+      "size_bytes": 77728,
+      "sha256": "f0c14be2fdfee95133fa5db9edfab05eab336c5ec1ea7ecf637ed11b0639717e"
+    },
+    {
+      "path": "Docs/References/B1061_REFERENCE_PC_THEATER.png",
+      "size_bytes": 191506,
+      "sha256": "e6a92f0b84ae07300159e2f59622c1b4dbb925699136b7283e454e7fb1166ec5"
+    },
+    {
+      "path": "README_B102_3_ES.md",
+      "size_bytes": 3516,
+      "sha256": "7eee4688fc69bbf0c919d9b0321d60b0463e1406c72a39bf217458a21a49d6e2"
+    },
+    {
+      "path": "README_B103_1_PREBETA_ES.md",
+      "size_bytes": 5194,
+      "sha256": "2164bdf9b4a1e12e464f70c33d9ee83728b19c0e710d6119159764c871fc5112"
+    },
+    {
+      "path": "README_B103_PREBETA_ES.md",
+      "size_bytes": 5194,
+      "sha256": "2164bdf9b4a1e12e464f70c33d9ee83728b19c0e710d6119159764c871fc5112"
+    },
+    {
+      "path": "README_B104_SMART_CREATOR_INTELLIGENCE_ES.md",
+      "size_bytes": 4207,
+      "sha256": "f88e2bc4dc81c23189eaeae3ae94a20068ce6f55f711f69713411a71f1020e90"
+    },
+    {
+      "path": "README_B105_SMART_CREATOR_ES.md",
+      "size_bytes": 6298,
+      "sha256": "7bb86f2e82b513a3f7d9eaf29cc5b8f56657812ef5e9d09a179b00222538bd7a"
+    },
+    {
+      "path": "README_B106_1_REBUILD_PREBETA_ES.md",
+      "size_bytes": 4540,
+      "sha256": "9907c992d45e263492bc3f6ae3927a6220dfa1c2058f65149fd366d27278fb21"
+    },
+    {
+      "path": "README_B106_1_TANDA_1_ES.md",
+      "size_bytes": 2640,
+      "sha256": "b7fea5e5fb856b62f1a962bcec088a444884d105f37705eeaa3df19087e7adcb"
+    },
+    {
+      "path": "README_B106_1_TANDA_2_1_ES.md",
+      "size_bytes": 3958,
+      "sha256": "958eb9a1ff53313ebff3da9ea87ff6a92ff76be5ed8d9c0ffd80e10bb1410afb"
+    },
+    {
+      "path": "README_B106_1_TANDA_2_ES.md",
+      "size_bytes": 3022,
+      "sha256": "9c5006f63a2c80830123417213a6be77266eadd55071866af62a367a43e20902"
+    },
+    {
+      "path": "README_B106_1_TANDA_3_ES.md",
+      "size_bytes": 4262,
+      "sha256": "e547b2eb9daf12b41ed3139d447101c5e1dea48f1a30b58e8ac1f14fbb351095"
+    },
+    {
+      "path": "README_B106_PREBETA_ES.md",
+      "size_bytes": 3910,
+      "sha256": "1b66585226b0496982a781734a9ba2fc2f54427610d0e218ccd169733f903c4a"
+    },
+    {
+      "path": "README_B107_ES.md",
+      "size_bytes": 4018,
+      "sha256": "4a722f52dbe3e11eef0cd357f08583781bf3e4cd3da56f29c2ab45401606f1b6"
+    },
+    {
+      "path": "README_COMPLETE_UPDATE_ES.md",
+      "size_bytes": 12749,
+      "sha256": "c9e18138ded8987a6f758bb21117b9aea7d268a3ee03f1483105b99294498e45"
+    },
+    {
+      "path": "index.html",
+      "size_bytes": 400782,
+      "sha256": "46af1e7967566ec4c77db331063280564158fbedc82cd864a6776b7ff62c3af9"
+    },
+    {
+      "path": "script.js",
+      "size_bytes": 1772842,
+      "sha256": "bedd980446ab5a21536c404e960878850100344da4b10c2d788dec7ddc9d9adc"
+    },
+    {
+      "path": "styles.css",
+      "size_bytes": 1287113,
+      "sha256": "ea7626fceb0f5fd64f04146ea898178f2656162cf674c9e03da63a9a8a4a652c"
+    }
+  ]
+}
