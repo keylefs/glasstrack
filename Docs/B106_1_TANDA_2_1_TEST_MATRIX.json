@@ -1,0 +1,15 @@
+{
+  "product": "Glasstrack Pro B106.1 Tanda 2.1 — Mobile Primary Layer & Overlap Bug Fix",
+  "build_date": "2026-12-12",
+  "base": "Glasstrack_Pro_B106_1_TANDA_2_MOBILE_LIBRARY_COMPACTBAR_RECOVERY_20261211.zip",
+  "tests": [
+    {"id": "JS_SYNTAX", "scope": "script.js", "method": "node --check", "result": "passed"},
+    {"id": "HTML_IDS", "scope": "index.html", "method": "BeautifulSoup ID scan", "result": "passed", "details": "1327 IDs, no duplicates"},
+    {"id": "CSS_PARSE", "scope": "styles.css", "method": "tinycss2 parse_stylesheet", "result": "passed", "details": "No top-level parse errors"},
+    {"id": "BAR_DOM_MOVE", "scope": "script.js", "method": "Mock DOM test of actual syncMobileNowplayingLibraryPlacement", "result": "passed", "details": "Single node moves to library and restores to original position in desktop/custom mode"},
+    {"id": "PANEL_LAYER_CHROMIUM", "scope": "styles.css and script.js patch", "method": "Chromium headless reduced-DOM test", "result": "passed", "details": "At 390x844 the compact bar is relative inside Library; EQ, VM, Lyrics and Queue hide/inert the bar, Hidden and Playlists; bottom navigation remains visible; controls restore on close"},
+    {"id": "STORAGE_DIFF", "scope": "script.js changes", "method": "Diff audit for IndexedDB/LocalStorage destructive calls", "result": "passed", "details": "No new database, transaction, deletion or storage-clear APIs added"},
+    {"id": "FULL_APP_BROWSER", "scope": "complete app", "method": "Full page Chromium execution", "result": "not_completed", "details": "Full CSS+JavaScript harness exceeded the execution time; real library/audio/browser acceptance remains pending"}
+  ],
+  "out_of_scope": ["Tanda 3 player redesign", "PC Theater UI changes", "PC floating mini-player changes", "audio engine changes", "database migration or cleanup"]
+}

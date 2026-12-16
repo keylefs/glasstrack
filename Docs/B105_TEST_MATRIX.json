@@ -1,0 +1,82 @@
+{
+  "build": "B105 Pre-Beta — Smart Creator Knowledge & Intelligence",
+  "base": "B104 Pre-Beta — Smart Creator Intelligence",
+  "date": "2026-12-08",
+  "checks": [
+    {
+      "name": "JavaScript syntax (node --check)",
+      "result": "passed"
+    },
+    {
+      "name": "HTML duplicate IDs",
+      "result": "passed",
+      "details": "1318 IDs; none duplicated"
+    },
+    {
+      "name": "B105 DOM references",
+      "result": "passed",
+      "details": "All literal B105 module references resolve to existing HTML IDs"
+    },
+    {
+      "name": "Pre-existing external/dynamic DOM references",
+      "result": "known-base-condition",
+      "details": "42 rhythm module references absent from static HTML; same references exist in B104, no new missing references"
+    },
+    {
+      "name": "CSS parse (tinycss2)",
+      "result": "passed",
+      "details": "4472 top-level CSS nodes/rules; no parse errors"
+    },
+    {
+      "name": "Bridge preservation",
+      "result": "passed",
+      "details": "8 Bridge files byte-identical to B104"
+    },
+    {
+      "name": "IndexedDB schema preservation",
+      "result": "passed",
+      "details": "Existing creatorProfiles store and DB version 7 reused; no destructive schema migration"
+    },
+    {
+      "name": "Visual desktop preview",
+      "result": "rendered-demo",
+      "details": "Production modal markup/CSS; fictional demo data"
+    },
+    {
+      "name": "Visual mobile preview",
+      "result": "rendered-demo",
+      "details": "Production modal markup/CSS; fictional demo data"
+    },
+    {
+      "name": "Visual catalog/detail preview",
+      "result": "rendered-demo",
+      "details": "Production modal markup/CSS; fictional demo data"
+    },
+    {
+      "name": "Full application browser E2E",
+      "result": "not-run",
+      "details": "Local URL blocked by test browser ERR_BLOCKED_BY_ADMINISTRATOR"
+    },
+    {
+      "name": "Spotify OAuth and live data",
+      "result": "not-run",
+      "details": "Requires the user Spotify Developer Client ID and registered redirect URI"
+    },
+    {
+      "name": "YouTube Data API and channel stats",
+      "result": "not-run",
+      "details": "Requires the user YouTube Data API key and manual confirmation of channel candidate"
+    },
+    {
+      "name": "Real user library / IndexedDB / Chrome acceptance",
+      "result": "pending-user-test",
+      "details": "Must be tested in a separate copy before replacing primary installation"
+    }
+  ],
+  "apiLimitations": [
+    "Spotify Web API public artist object does not supply monthly listeners, full bio/about, or Spotify for Artists header image.",
+    "Spotify artist top-tracks endpoint was removed in February 2026; catalog searches are not labeled as an official top-track ranking.",
+    "YouTube channel viewCount covers all channel video formats and subscriberCount is rounded to three significant figures.",
+    "Instagram/Facebook arbitrary public profile metrics require Meta-authorized access and are not scraped."
+  ]
+}

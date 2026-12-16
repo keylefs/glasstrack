@@ -1,0 +1,396 @@
+{
+  "mobile": {
+    "320x640": {
+      "mobile": true,
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "library": {
+        "x": 8,
+        "y": 62,
+        "width": 304,
+        "height": 448,
+        "top": 62,
+        "right": 312,
+        "bottom": 510,
+        "left": 8
+      },
+      "bar": {
+        "x": 10,
+        "y": 506,
+        "width": 300,
+        "height": 66,
+        "top": 506,
+        "right": 310,
+        "bottom": 572,
+        "left": 10
+      },
+      "tabs": {
+        "x": 0,
+        "y": 581,
+        "width": 320,
+        "height": 59,
+        "top": 581,
+        "right": 320,
+        "bottom": 640,
+        "left": 0
+      },
+      "expanded": {
+        "player": {
+          "top": 0,
+          "bottom": 640,
+          "left": 0,
+          "right": 320
+        },
+        "cover": {
+          "top": 16,
+          "bottom": 184.796875,
+          "left": 69.203125,
+          "right": 250.796875
+        },
+        "close": {
+          "top": 10,
+          "bottom": 52,
+          "left": 268,
+          "right": 310
+        },
+        "volume": {
+          "top": 306.296875,
+          "bottom": 344.296875
+        },
+        "lyrics": {
+          "top": 348.765625,
+          "bottom": 431.953125
+        },
+        "actions": {
+          "top": 438.421875,
+          "bottom": 480.421875
+        },
+        "handle": {
+          "top": 484.890625,
+          "bottom": 628
+        },
+        "opaque": "rgb(11, 13, 20)",
+        "scrollWidth": 320
+      }
+    },
+    "360x740": {
+      "mobile": true,
+      "scrollWidth": 360,
+      "innerWidth": 360,
+      "library": {
+        "x": 8,
+        "y": 62,
+        "width": 344,
+        "height": 548,
+        "top": 62,
+        "right": 352,
+        "bottom": 610,
+        "left": 8
+      },
+      "bar": {
+        "x": 10,
+        "y": 606,
+        "width": 340,
+        "height": 66,
+        "top": 606,
+        "right": 350,
+        "bottom": 672,
+        "left": 10
+      },
+      "tabs": {
+        "x": 0,
+        "y": 681,
+        "width": 360,
+        "height": 59,
+        "top": 681,
+        "right": 360,
+        "bottom": 740,
+        "left": 0
+      },
+      "expanded": {
+        "player": {
+          "top": 0,
+          "bottom": 740,
+          "left": 0,
+          "right": 360
+        },
+        "cover": {
+          "top": 16,
+          "bottom": 211.796875,
+          "left": 77.609375,
+          "right": 282.40625
+        },
+        "close": {
+          "top": 10,
+          "bottom": 52,
+          "left": 308,
+          "right": 350
+        },
+        "volume": {
+          "top": 337.921875,
+          "bottom": 375.921875
+        },
+        "lyrics": {
+          "top": 381.09375,
+          "bottom": 477.28125
+        },
+        "actions": {
+          "top": 484.453125,
+          "bottom": 526.453125
+        },
+        "handle": {
+          "top": 531.625,
+          "bottom": 728
+        },
+        "opaque": "rgb(11, 13, 20)",
+        "scrollWidth": 360
+      }
+    },
+    "390x844": {
+      "mobile": true,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "library": {
+        "x": 8,
+        "y": 62,
+        "width": 374,
+        "height": 652,
+        "top": 62,
+        "right": 382,
+        "bottom": 714,
+        "left": 8
+      },
+      "bar": {
+        "x": 10,
+        "y": 710,
+        "width": 370,
+        "height": 66,
+        "top": 710,
+        "right": 380,
+        "bottom": 776,
+        "left": 10
+      },
+      "tabs": {
+        "x": 0,
+        "y": 785,
+        "width": 390,
+        "height": 59,
+        "top": 785,
+        "right": 390,
+        "bottom": 844,
+        "left": 0
+      },
+      "expanded": {
+        "player": {
+          "top": 0,
+          "bottom": 844,
+          "left": 0,
+          "right": 390
+        },
+        "cover": {
+          "top": 19.9375,
+          "bottom": 235.9375,
+          "left": 87,
+          "right": 303
+        },
+        "close": {
+          "top": 10,
+          "bottom": 52,
+          "left": 338,
+          "right": 380
+        },
+        "volume": {
+          "top": 371.359375,
+          "bottom": 409.359375
+        },
+        "lyrics": {
+          "top": 415.265625,
+          "bottom": 524.984375
+        },
+        "actions": {
+          "top": 532.890625,
+          "bottom": 574.890625
+        },
+        "handle": {
+          "top": 580.796875,
+          "bottom": 832
+        },
+        "opaque": "rgb(11, 13, 20)",
+        "scrollWidth": 390
+      }
+    },
+    "600x900": {
+      "mobile": true,
+      "scrollWidth": 600,
+      "innerWidth": 600,
+      "library": {
+        "x": 8,
+        "y": 62,
+        "width": 584,
+        "height": 708,
+        "top": 62,
+        "right": 592,
+        "bottom": 770,
+        "left": 8
+      },
+      "bar": {
+        "x": 10,
+        "y": 766,
+        "width": 580,
+        "height": 66,
+        "top": 766,
+        "right": 590,
+        "bottom": 832,
+        "left": 10
+      },
+      "tabs": {
+        "x": 0,
+        "y": 841,
+        "width": 600,
+        "height": 59,
+        "top": 841,
+        "right": 600,
+        "bottom": 900,
+        "left": 0
+      },
+      "expanded": {
+        "player": {
+          "top": 0,
+          "bottom": 900,
+          "left": 0,
+          "right": 600
+        },
+        "cover": {
+          "top": 27.5,
+          "bottom": 243.5,
+          "left": 192,
+          "right": 408
+        },
+        "close": {
+          "top": 10,
+          "bottom": 52,
+          "left": 548,
+          "right": 590
+        },
+        "volume": {
+          "top": 389.859375,
+          "bottom": 427.859375
+        },
+        "lyrics": {
+          "top": 434.15625,
+          "bottom": 551.15625
+        },
+        "actions": {
+          "top": 559.453125,
+          "bottom": 601.453125
+        },
+        "handle": {
+          "top": 607.75,
+          "bottom": 888
+        },
+        "opaque": "rgb(11, 13, 20)",
+        "scrollWidth": 600
+      }
+    },
+    "900x900": {
+      "mobile": true,
+      "scrollWidth": 900,
+      "innerWidth": 900,
+      "library": {
+        "x": 8,
+        "y": 62,
+        "width": 884,
+        "height": 708,
+        "top": 62,
+        "right": 892,
+        "bottom": 770,
+        "left": 8
+      },
+      "bar": {
+        "x": 10,
+        "y": 766,
+        "width": 880,
+        "height": 66,
+        "top": 766,
+        "right": 890,
+        "bottom": 832,
+        "left": 10
+      },
+      "tabs": {
+        "x": 0,
+        "y": 841,
+        "width": 900,
+        "height": 59,
+        "top": 841,
+        "right": 900,
+        "bottom": 900,
+        "left": 0
+      },
+      "expanded": {
+        "player": {
+          "top": 0,
+          "bottom": 900,
+          "left": 0,
+          "right": 900
+        },
+        "cover": {
+          "top": 27.5,
+          "bottom": 243.5,
+          "left": 16,
+          "right": 185.75
+        },
+        "close": {
+          "top": 10,
+          "bottom": 52,
+          "left": 848,
+          "right": 890
+        },
+        "volume": {
+          "top": 399.859375,
+          "bottom": 427.859375
+        },
+        "lyrics": {
+          "top": 434.15625,
+          "bottom": 551.15625
+        },
+        "actions": {
+          "top": 559.453125,
+          "bottom": 601.453125
+        },
+        "handle": {
+          "top": 607.75,
+          "bottom": 888
+        },
+        "opaque": "rgb(11, 13, 20)",
+        "scrollWidth": 900
+      }
+    }
+  },
+  "desktop": {
+    "default": {
+      "mobile": false,
+      "theater": false
+    },
+    "split": {
+      "active": true,
+      "playerWidth": 656.5,
+      "libraryWidth": 656.5,
+      "widthDifference": 0,
+      "hidden": true,
+      "playlists": "flex",
+      "scrollWidth": 1365,
+      "innerWidth": 1365
+    }
+  },
+  "interactions": {
+    "mobileExpand": {
+      "body": true,
+      "player": true,
+      "lyricsVisible": true
+    },
+    "mobileCollapse": {
+      "body": false,
+      "miniDisplay": "flex"
+    }
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "release": "Glasstrack Pro B106.1 Tanda 1 Bugfix — PC Theater Floating Tool Overlay",
+  "date": "2026-12-11",
+  "base": "B106.1 Rebuild Pre-Beta, reconstruida desde B106 Smart Creator + Karaoke Debug Fix",
+  "scope": "PC Vista completa only; mobile and normal PC remain isolated",
+  "static_checks": {
+    "javascript_syntax": "passed: node --check script.js",
+    "html_ids": "1326 unique IDs; no duplicates",
+    "overlay_element": "exactly one #gt-pc-theater-tool-dock",
+    "css_parse": "4543 top-level rules; zero parse errors with tinycss2",
+    "cache_busting": "styles.css and script.js use b1061-tanda1-overlay-layer-bugfix-20261211-v2",
+    "application_files_modified": [
+      "index.html",
+      "styles.css",
+      "script.js"
+    ],
+    "bridge_files": "unchanged from the previous B106.1 Tanda 1 package",
+    "storage": "no IndexedDB schema migration, LocalStorage clearing or library rewrite"
+  },
+  "chromium_dom_css_harness": {
+    "method": "In-memory Chromium fixture using the actual Glasstrack HTML, complete styles.css and the exact new overlay manager IIFE. Queue portal-to-body behavior and original close-button DOM state actions were simulated; this was not a full application boot.",
+    "desktop_viewport": "1440x1000",
+    "geometry_before_opening_tools": {
+      "app_layout_px": [
+        1404,
+        904
+      ],
+      "player_card_px": [
+        18,
+        78,
+        694,
+        904
+      ]
+    },
+    "geometry_with_four_tools": {
+      "app_layout_px": [
+        1404,
+        904
+      ],
+      "player_card_px": [
+        18,
+        78,
+        694,
+        904
+      ],
+      "overlay_rect_px": [
+        18,
+        78,
+        694,
+        904
+      ],
+      "tool_count": 4,
+      "tool_panel_width_px": 306,
+      "no_player_reflow": true
+    },
+    "layering": {
+      "control_notification_bar_z": 1400,
+      "view_button_z": 1402,
+      "fullscreen_button_z": 1402,
+      "lyrics_studio_z": 3000,
+      "calibration_modal_z": 3000
+    },
+    "behaviors": {
+      "tools_overlay_on_player": "passed",
+      "app_grid_unchanged_when_tools_open": "passed",
+      "player_dimensions_unchanged_when_tools_open": "passed",
+      "tools_open_order": "passed",
+      "multiple_tool_panels_no_overlap": "passed; horizontal scroll in overlay when needed",
+      "escape_closes_latest_tool": "passed in DOM action harness",
+      "escape_respects_lyrics_studio": "passed",
+      "restore_original_dom_parents": "passed",
+      "restore_queue_popover_manual": "passed",
+      "view_and_fullscreen_layer_below_lyrics_study_dialogs": "passed by computed z-index",
+      "mobile_700x850_overlay_inactive_and_nodes_not_reparented": "passed"
+    }
+  },
+  "not_certified": [
+    "Full application script and actual IndexedDB initialization in the user's Chrome/Edge",
+    "Real audio playback and the user's personal music library",
+    "All real application handlers with saved preferences and profiles"
+  ],
+  "data_safety": {
+    "indexeddb_changed": false,
+    "localstorage_cleared": false,
+    "library_records_rewritten": false,
+    "bridge_modified": false
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "release": "Glasstrack Pro B106.1 Rebuild Pre-Beta",
+  "date": "2026-12-11",
+  "base": "Glasstrack_Pro_B106_PREBETA_SMART_CREATOR_KARAOKE_DEBUG_FIX_20261209.zip",
+  "database_version": 8,
+  "static_checks": {
+    "javascript_syntax": "passed",
+    "html_unique_ids": 1325,
+    "html_duplicate_ids": 0,
+    "css_parse_errors": 0,
+    "playlist_identity_unit_tests": 5,
+    "real_chrome_library_test": "not_completed: Chromium navigation blocked by ERR_BLOCKED_BY_ADMINISTRATOR"
+  },
+  "mobile_reference": "Docs/References/B1061_REFERENCE_MOBILE_PLAYER.png",
+  "pc_reference": "Docs/References/B1061_REFERENCE_PC_THEATER.png",
+  "mobile_scopes": ["full player", "compact now-playing bar", "EQ sheet", "lyrics sheet", "voice-music sheet", "queue sheet", "exclusive modes"],
+  "pc_scopes": ["50/50 theater view", "theater toggle", "fullscreen toggle"],
+  "data_safety": {
+    "indexeddb_version_changed": false,
+    "database_deleted": false,
+    "object_stores_cleared": false,
+    "local_storage_cleared": false,
+    "playlist_snapshots_deleted_on_song_removal": false
+  },
+  "acceptance_pending": [
+    "open in user's Chrome/Edge with the original library",
+    "restart persistence test",
+    "real audio playback test",
+    "mobile sheet interaction regression",
+    "PC theater and fullscreen regression"
+  ]
+}

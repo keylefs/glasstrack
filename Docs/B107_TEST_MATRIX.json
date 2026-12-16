@@ -1,0 +1,31 @@
+{
+  "build": "Glasstrack Pro B107",
+  "date": "2026-12-12",
+  "base": "B106.1 Tanda 3 Mobile Full Player Redesign",
+  "tests": [
+    {"name": "javascript-syntax", "result": "passed", "scope": "node --check script.js"},
+    {"name": "b107-css-parse", "result": "passed", "scope": "tinycss2; zero parse errors in B107 CSS block"},
+    {"name": "html-id-integrity", "result": "passed", "scope": "1330 IDs; zero duplicates"},
+    {"name": "four-mobile-tool-panels", "result": "passed", "scope": "reduced Chromium harness; original nodes moved and restored"},
+    {"name": "single-panel-corner", "result": "passed", "scope": "390x844 mobile viewport"},
+    {"name": "multiple-panel-rail", "result": "passed", "scope": "reduced Chromium; horizontal overflow and distinct panel coordinates"},
+    {"name": "panel-close-animation", "result": "passed", "scope": "portal remains visible until closing class expires"},
+    {"name": "queue-popover-restore", "result": "passed", "scope": "popover attribute and inline style restored"},
+    {"name": "settings-layer", "result": "passed", "scope": "mobile settings observer and modal z-index"},
+    {"name": "vehicle-account-layer", "result": "passed", "scope": "mobile account controls hidden while vehicle mode active"},
+    {"name": "mobile-sort-control", "result": "passed", "scope": "canonical trigger visible; duplicate quick button hidden"},
+    {"name": "sort-popover-portal", "result": "passed", "scope": "popover moved to body and restored to original parent"},
+    {"name": "ab-long-press", "result": "passed", "scope": "touch long-press emits reset event"},
+    {"name": "translation-decoration-long-press", "result": "passed", "scope": "touch long-press emits translation decoration event"},
+    {"name": "lyrics-manual-scroll", "result": "passed", "scope": "manual touch pauses auto-follow; programmatic scroll is ignored"},
+    {"name": "mobile-cinema-layout", "result": "passed", "scope": "centered grid and play control in reduced Chromium"},
+    {"name": "vehicle-entry-animation", "result": "passed", "scope": "CSS animation selector active"},
+    {"name": "full-application-browser-start", "result": "blocked", "scope": "Chromium returned ERR_BLOCKED_BY_ADMINISTRATOR; must be checked in user's browser"}
+  ],
+  "data_integrity": {
+    "indexeddb_schema_changed": false,
+    "localstorage_cleared": false,
+    "library_deleted_or_rebuilt": false,
+    "bridge_assets_modified": false
+  }
+}

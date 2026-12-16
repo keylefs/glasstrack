@@ -1,0 +1,696 @@
+[
+  {
+    "viewport": "320x640",
+    "mode": "library",
+    "pass": true,
+    "compact": "flex",
+    "tabs": "flex",
+    "toolbar": "block",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "320x640",
+    "mode": "expanded",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 62,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 320,
+      "h": 640
+    }
+  },
+  {
+    "viewport": "320x640",
+    "mode": "vm_sheet",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 6,
+      "y": 290,
+      "w": 308,
+      "h": 350
+    },
+    "panelDisplay": "flex",
+    "panelClass": "eq-panel",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "320x640",
+    "mode": "vehicle",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "320x640",
+    "mode": "visual",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "360x740",
+    "mode": "library",
+    "pass": true,
+    "compact": "flex",
+    "tabs": "flex",
+    "toolbar": "block",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "360x740",
+    "mode": "expanded",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 62,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 360,
+      "h": 740
+    }
+  },
+  {
+    "viewport": "360x740",
+    "mode": "vm_sheet",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 6,
+      "y": 406,
+      "w": 348,
+      "h": 334
+    },
+    "panelDisplay": "flex",
+    "panelClass": "eq-panel",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "360x740",
+    "mode": "vehicle",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "360x740",
+    "mode": "visual",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "393x852",
+    "mode": "library",
+    "pass": true,
+    "compact": "flex",
+    "tabs": "flex",
+    "toolbar": "block",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "393x852",
+    "mode": "expanded",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 62,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 393,
+      "h": 852
+    }
+  },
+  {
+    "viewport": "393x852",
+    "mode": "vm_sheet",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 6,
+      "y": 518,
+      "w": 381,
+      "h": 334
+    },
+    "panelDisplay": "flex",
+    "panelClass": "eq-panel",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "393x852",
+    "mode": "vehicle",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "393x852",
+    "mode": "visual",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "600x900",
+    "mode": "library",
+    "pass": true,
+    "compact": "flex",
+    "tabs": "flex",
+    "toolbar": "block",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "600x900",
+    "mode": "expanded",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 62,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 600,
+      "h": 900
+    }
+  },
+  {
+    "viewport": "600x900",
+    "mode": "vm_sheet",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 20,
+      "y": 629,
+      "w": 560,
+      "h": 271
+    },
+    "panelDisplay": "flex",
+    "panelClass": "eq-panel",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "600x900",
+    "mode": "vehicle",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "600x900",
+    "mode": "visual",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "900x900",
+    "mode": "library",
+    "pass": true,
+    "compact": "flex",
+    "tabs": "flex",
+    "toolbar": "block",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "900x900",
+    "mode": "expanded",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 62,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 900,
+      "h": 900
+    }
+  },
+  {
+    "viewport": "900x900",
+    "mode": "vm_sheet",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 170,
+      "y": 600,
+      "w": 560,
+      "h": 300
+    },
+    "panelDisplay": "flex",
+    "panelClass": "eq-panel",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "900x900",
+    "mode": "vehicle",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "900x900",
+    "mode": "visual",
+    "pass": true,
+    "compact": "none",
+    "tabs": "none",
+    "toolbar": "none",
+    "topLeft": "none",
+    "pcMini": "none",
+    "playWidth": 0,
+    "overflow": false,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "panelDisplay": "none",
+    "panelClass": "eq-panel hidden",
+    "player": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    }
+  },
+  {
+    "viewport": "1365x900",
+    "mode": "pc_normal",
+    "pass": true,
+    "mini": "flex",
+    "menu": "flex",
+    "view": "flex",
+    "full": "flex",
+    "account": "flex",
+    "toolbar": "block"
+  },
+  {
+    "viewport": "1365x900",
+    "mode": "pc_split",
+    "pass": true,
+    "mini": "none",
+    "menu": "none",
+    "view": "flex",
+    "full": "flex",
+    "account": "none",
+    "toolbar": "block"
+  },
+  {
+    "viewport": "1920x1080",
+    "mode": "pc_normal",
+    "pass": true,
+    "mini": "flex",
+    "menu": "flex",
+    "view": "flex",
+    "full": "flex",
+    "account": "flex",
+    "toolbar": "block"
+  },
+  {
+    "viewport": "1920x1080",
+    "mode": "pc_split",
+    "pass": true,
+    "mini": "none",
+    "menu": "none",
+    "view": "flex",
+    "full": "flex",
+    "account": "none",
+    "toolbar": "block"
+  }
+]

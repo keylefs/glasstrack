@@ -1,0 +1,115 @@
+{
+  "version": "B104 Smart Creator Intelligence Pre-Beta",
+  "build_date": "2026-12-08",
+  "base": "B103.1 Player UI Debug Fix",
+  "static_checks": [
+    {
+      "test": "JavaScript syntax",
+      "result": "pass",
+      "method": "node --check"
+    },
+    {
+      "test": "HTML IDs unique",
+      "result": "pass",
+      "details": "1303 IDs, no duplicates",
+      "method": "BeautifulSoup duplicate-ID scan"
+    },
+    {
+      "test": "CSS parsing",
+      "result": "pass",
+      "details": "4400 top-level rules, no parser errors",
+      "method": "tinycss2 parse"
+    },
+    {
+      "test": "B104 documentation JSON",
+      "result": "pass",
+      "details": "6 JSON files parse successfully",
+      "method": "Python json.loads"
+    },
+    {
+      "test": "IndexedDB upgrade is additive",
+      "result": "pass_static_inspection",
+      "details": "version 7 adds creatorProfiles and indexes only; no existing object store deletion or clearing",
+      "method": "Source inspection"
+    },
+    {
+      "test": "Bridge unchanged from B103.1",
+      "result": "pass",
+      "details": "8 files byte-identical",
+      "method": "SHA-256/byte comparison"
+    },
+    {
+      "test": "Preview screenshots",
+      "result": "pass_visual_layout",
+      "details": "Desktop and 390px mobile layouts rendered from actual B104 modal HTML/CSS using labeled fictional data",
+      "method": "Playwright layout rendering"
+    },
+    {
+      "test": "ZIP and manifest",
+      "result": "pass",
+      "method": "zipfile.testzip and SHA-256 manifest verification",
+      "details": "ZIP testzip passed; 51 archive members; manifest verifies 50 packaged files by SHA-256"
+    }
+  ],
+  "manual_tests": [
+    {
+      "test": "Click artist label to open profile",
+      "result": "pending_user_device"
+    },
+    {
+      "test": "Local profile opens offline",
+      "result": "pending_user_device"
+    },
+    {
+      "test": "Research known artist through public sources",
+      "result": "pending_network_and_cors"
+    },
+    {
+      "test": "Ambiguous names remain candidates and are not auto-assigned",
+      "result": "pending_live_source_test"
+    },
+    {
+      "test": "Local song uses existing Glasstrack playback engine",
+      "result": "pending_user_library_test"
+    },
+    {
+      "test": "YouTube search opens only for non-local music",
+      "result": "pending_user_device"
+    },
+    {
+      "test": "Play/seconds counters by active account",
+      "result": "pending_user_device"
+    },
+    {
+      "test": "Mode counters for normal, Cine, Visual and Karaoke",
+      "result": "pending_user_device"
+    },
+    {
+      "test": "Separate statistics when switching Glasstrack accounts",
+      "result": "pending_user_device"
+    },
+    {
+      "test": "Profile modal at 320, 390, 768 and 1365 px",
+      "result": "pending_user_device"
+    },
+    {
+      "test": "Spotify OAuth PKCE with registered redirect",
+      "result": "requires_user_configuration"
+    },
+    {
+      "test": "YouTube Data API with restricted user key",
+      "result": "requires_user_configuration"
+    },
+    {
+      "test": "Existing music, artwork, backgrounds, profiles and Bridge unchanged",
+      "result": "requires_user_install_test"
+    }
+  ],
+  "limitations": [
+    "Network/CORS and provider quotas may limit automatic research.",
+    "Spotify and YouTube metrics may be unavailable without optional user configuration.",
+    "Browser end-to-end tests with the user's actual IndexedDB and media library are not performed in this package build.",
+    "Mode-specific listening history starts accumulating in B104; it is not retroactively inferred if older history did not store mode data.",
+    "Public image and biography availability varies by creator; ambiguous identities are not automatically merged."
+  ]
+}

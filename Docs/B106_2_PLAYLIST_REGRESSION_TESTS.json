@@ -1,0 +1,56 @@
+{
+  "version": "B106.2 Pre-Beta",
+  "suite": "Playlist stable references and startup performance",
+  "tests": [
+    {
+      "id": "PL-001",
+      "scenario": "Playlist [1,2,3] with all tracks available",
+      "expected": "Three rows resolve in order 1,2,3",
+      "result": "PASS"
+    },
+    {
+      "id": "PL-002",
+      "scenario": "Delete track 2 from library, keep playlist reference",
+      "expected": "Rows remain 1,2,3; row 2 is No disponible",
+      "result": "PASS"
+    },
+    {
+      "id": "PL-003",
+      "scenario": "Delete all three library audio records",
+      "expected": "Three unavailable rows remain in original order",
+      "result": "PASS"
+    },
+    {
+      "id": "PL-004",
+      "scenario": "Autoincrement ID reused for a different song",
+      "expected": "Old playlist reference does not resolve to the unrelated song",
+      "result": "PASS"
+    },
+    {
+      "id": "PL-005",
+      "scenario": "Two songs share title and artist but have no stronger unique identity",
+      "expected": "Ambiguous reference stays unavailable",
+      "result": "PASS"
+    },
+    {
+      "id": "PERF-001",
+      "scenario": "Render main library",
+      "expected": "Use O(1) Map lookup per row and chunk insertion",
+      "result": "PASS"
+    },
+    {
+      "id": "PERF-002",
+      "scenario": "Deduplicate song migration mutations",
+      "expected": "Use Set instead of repeated Array.includes",
+      "result": "PASS"
+    },
+    {
+      "id": "PERF-003",
+      "scenario": "Resolve 10,000 playlist references against 20,000 library records using the indexed resolver",
+      "expected": "One index build plus indexed lookups; no repeated full-library scan per playlist row",
+      "result": "PASS",
+      "observed_isolated_node_ms": 84
+    }
+  ],
+  "runtimeChromeWithUserData": "NOT_RUN"
+}

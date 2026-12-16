@@ -1,0 +1,40 @@
+{
+  "release": "Glasstrack Pro B106.1 Tanda 2 — Mobile Library & Compact Bar Recovery",
+  "date": "2026-12-11",
+  "base": "B106.1 Tanda 1.1 — PC Theater Overlay Bugfix",
+  "scope": "Mobile library, selection frame, two-column view, compact now-playing bar, and mobile settings-menu duplicate.",
+  "tests": {
+    "javascript_node_check": "passed",
+    "html_ids": "1327 unique IDs; no duplicates",
+    "css_postcss_parse": "passed",
+    "css_tinycss2_parse": "4544 top-level rules; no top-level parse errors",
+    "tanda1_css_prefix": "unchanged; Tanda 2 CSS appended after the complete Tanda 1.1 stylesheet",
+    "mobile_selection_frame": {
+      "result": "passed",
+      "method": "Executed the actual updateLibrarySelectionFrame function with a controlled DOM geometry harness.",
+      "scroll_offsets_px": [0, 47],
+      "expected": "Frame left/top/width/height match the active row's visual rect relative to library-content.",
+      "result_details": "Frame left stayed at 10px; top followed the row from 55px to 8px after a 47px scroll; width/height remained 200px × 74px."
+    },
+    "mobile_scroll_listener": "present on #playlist; schedules the frame update and disables the frame transition while scrolling",
+    "two_column_mode": "#playlist.list-large uses repeat(2, minmax(0, 1fr)) inside the mobile media query; large-mode cards are width-auto and min-width:0",
+    "compact_bar": "existing DOM order preserved; CSS grid places cover, metadata and right-aligned controls in three columns; progress stays absolutely positioned",
+    "mobile_settings_menu": "Only #btn-main-menu is hidden visually on mobile; adjacent #btn-player-theater and #btn-account remain present; bottom navigation Ajustes and original click handler remain intact",
+    "playlist_identity_regression": "passed: rejects reused IDs and ambiguous legacy title/artist matches; accepts stable fingerprints and unique legacy matches",
+    "tanda1_pc_theater": "PC Theater Tanda 1.1 code and styles retained; new CSS is mobile-media-scoped",
+    "bridge_files": "all Bridge files byte-identical to the Tanda 1.1 package",
+    "storage_schema": "unchanged; no IndexedDB or LocalStorage clearing/migration added",
+    "zip_integrity": "passed; archive test and SHA-256 manifest generated"
+  },
+  "runtime_limitations": [
+    "Headless Chromium did not complete even a data-URL smoke test in this construction environment, so full browser interaction/layout screenshots could not be certified here.",
+    "Real Chrome/Edge acceptance with the user's personal library and playback remains pending."
+  ],
+  "excluded_scope": [
+    "Mobile full-player redesign/control reorder (Tanda 3)",
+    "Mobile visualizer redesign (Tanda 3)",
+    "Rotating cover-derived dynamic background and intelligent contrast (Tanda 3)",
+    "PC normal player layout changes",
+    "PC floating mini-player changes"
+  ]
+}

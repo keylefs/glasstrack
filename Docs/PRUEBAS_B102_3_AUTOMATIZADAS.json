@@ -1,0 +1,1022 @@
+[
+  {
+    "case": "minimal_pc_bottom",
+    "cover": {
+      "x": 1006.6,
+      "y": 231.9,
+      "right": 1182.6,
+      "bottom": 407.9,
+      "w": 176,
+      "h": 176,
+      "position": "relative",
+      "order": "0",
+      "display": "block"
+    },
+    "control": {
+      "x": 915.7,
+      "y": 542.5,
+      "right": 1273.6,
+      "bottom": 623.1,
+      "w": 357.9,
+      "h": 80.7,
+      "position": "relative",
+      "order": "4",
+      "display": "flex"
+    },
+    "info": {
+      "x": 915.7,
+      "y": 418.9,
+      "right": 1273.6,
+      "bottom": 467.5,
+      "w": 357.9,
+      "h": 48.6,
+      "position": "relative",
+      "order": "1",
+      "display": "block"
+    },
+    "volume": {
+      "x": 959.6,
+      "y": 636.1,
+      "right": 1229.6,
+      "bottom": 668.1,
+      "w": 270,
+      "h": 32,
+      "position": "relative",
+      "order": "5",
+      "display": "flex"
+    },
+    "header": {
+      "x": 900.7,
+      "y": 216.9,
+      "right": 1288.6,
+      "bottom": 683.1,
+      "w": 387.9,
+      "h": 466.3,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "lyrics": {
+      "x": 76.4,
+      "y": 89.5,
+      "right": 865.2,
+      "bottom": 810.5,
+      "w": 788.8,
+      "h": 721,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "close": {
+      "x": 1307,
+      "y": 14,
+      "right": 1351,
+      "bottom": 58,
+      "w": 44,
+      "h": 44,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "play": {
+      "x": 1012.1,
+      "y": 553.5,
+      "right": 1054.1,
+      "bottom": 612.1,
+      "w": 42,
+      "h": 58.7,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "controlCoverOverlap": false,
+    "controlInfoOverlap": false,
+    "controlVisible": true,
+    "coverInViewport": true,
+    "controlsInViewport": true,
+    "scrollIsolation": true,
+    "viewport": {
+      "w": 1365,
+      "h": 900
+    },
+    "pass": true
+  },
+  {
+    "case": "minimal_pc_top",
+    "cover": {
+      "x": 1006.6,
+      "y": 376,
+      "right": 1182.6,
+      "bottom": 552,
+      "w": 176,
+      "h": 176,
+      "position": "relative",
+      "order": "0",
+      "display": "block"
+    },
+    "control": {
+      "x": 915.7,
+      "y": 232.4,
+      "right": 1273.6,
+      "bottom": 313,
+      "w": 357.9,
+      "h": 80.7,
+      "position": "relative",
+      "order": "-2",
+      "display": "flex"
+    },
+    "info": {
+      "x": 915.7,
+      "y": 563,
+      "right": 1273.6,
+      "bottom": 611.6,
+      "w": 357.9,
+      "h": 48.6,
+      "position": "relative",
+      "order": "1",
+      "display": "block"
+    },
+    "volume": {
+      "x": 959.6,
+      "y": 333,
+      "right": 1229.6,
+      "bottom": 365,
+      "w": 270,
+      "h": 32,
+      "position": "relative",
+      "order": "-1",
+      "display": "flex"
+    },
+    "header": {
+      "x": 900.7,
+      "y": 217.4,
+      "right": 1288.6,
+      "bottom": 682.6,
+      "w": 387.9,
+      "h": 465.3,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "lyrics": {
+      "x": 76.4,
+      "y": 89.5,
+      "right": 865.2,
+      "bottom": 810.5,
+      "w": 788.8,
+      "h": 721,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "close": {
+      "x": 1307,
+      "y": 14,
+      "right": 1351,
+      "bottom": 58,
+      "w": 44,
+      "h": 44,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "play": {
+      "x": 1012.1,
+      "y": 243.4,
+      "right": 1054.1,
+      "bottom": 302,
+      "w": 42,
+      "h": 58.7,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "controlCoverOverlap": false,
+    "controlInfoOverlap": false,
+    "controlVisible": true,
+    "coverInViewport": true,
+    "controlsInViewport": true,
+    "scrollIsolation": true,
+    "viewport": {
+      "w": 1365,
+      "h": 900
+    },
+    "pass": true
+  },
+  {
+    "case": "cover_pc_top",
+    "cover": {
+      "x": 319.4,
+      "y": 421.3,
+      "right": 495.4,
+      "bottom": 597.3,
+      "w": 176,
+      "h": 176,
+      "position": "relative",
+      "order": "0",
+      "display": "block"
+    },
+    "control": {
+      "x": 213,
+      "y": 276.3,
+      "right": 601.8,
+      "bottom": 358.3,
+      "w": 388.8,
+      "h": 82,
+      "position": "relative",
+      "order": "-2",
+      "display": "flex"
+    },
+    "info": {
+      "x": 213,
+      "y": 204.1,
+      "right": 601.8,
+      "bottom": 262.3,
+      "w": 388.8,
+      "h": 58.2,
+      "position": "relative",
+      "order": "-3",
+      "display": "block"
+    },
+    "volume": {
+      "x": 272.4,
+      "y": 378.3,
+      "right": 542.4,
+      "bottom": 410.3,
+      "w": 270,
+      "h": 32,
+      "position": "relative",
+      "order": "-1",
+      "display": "flex"
+    },
+    "header": {
+      "x": 198,
+      "y": 189.1,
+      "right": 616.8,
+      "bottom": 666.9,
+      "w": 418.8,
+      "h": 477.9,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "lyrics": {
+      "x": 664.8,
+      "y": 93.4,
+      "right": 1594,
+      "bottom": 762.6,
+      "w": 929.2,
+      "h": 669.3,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "close": {
+      "x": 1734,
+      "y": 14,
+      "right": 1778,
+      "bottom": 58,
+      "w": 44,
+      "h": 44,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "play": {
+      "x": 324.9,
+      "y": 287.3,
+      "right": 366.9,
+      "bottom": 347.3,
+      "w": 42,
+      "h": 60,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "controlCoverOverlap": false,
+    "controlInfoOverlap": false,
+    "controlVisible": true,
+    "coverInViewport": true,
+    "controlsInViewport": true,
+    "scrollIsolation": true,
+    "viewport": {
+      "w": 1792,
+      "h": 856
+    },
+    "pass": true
+  },
+  {
+    "case": "cover_pc_bottom",
+    "cover": {
+      "x": 319.4,
+      "y": 275.8,
+      "right": 495.4,
+      "bottom": 451.8,
+      "w": 176,
+      "h": 176,
+      "position": "relative",
+      "order": "0",
+      "display": "block"
+    },
+    "control": {
+      "x": 213,
+      "y": 525.4,
+      "right": 601.8,
+      "bottom": 607.4,
+      "w": 388.8,
+      "h": 82,
+      "position": "relative",
+      "order": "4",
+      "display": "flex"
+    },
+    "info": {
+      "x": 213,
+      "y": 203.6,
+      "right": 601.8,
+      "bottom": 261.8,
+      "w": 388.8,
+      "h": 58.2,
+      "position": "relative",
+      "order": "-3",
+      "display": "block"
+    },
+    "volume": {
+      "x": 272.4,
+      "y": 620.4,
+      "right": 542.4,
+      "bottom": 652.4,
+      "w": 270,
+      "h": 32,
+      "position": "relative",
+      "order": "5",
+      "display": "flex"
+    },
+    "header": {
+      "x": 198,
+      "y": 188.6,
+      "right": 616.8,
+      "bottom": 667.4,
+      "w": 418.8,
+      "h": 478.9,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "lyrics": {
+      "x": 664.8,
+      "y": 93.4,
+      "right": 1594,
+      "bottom": 762.6,
+      "w": 929.2,
+      "h": 669.3,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "close": {
+      "x": 1734,
+      "y": 14,
+      "right": 1778,
+      "bottom": 58,
+      "w": 44,
+      "h": 44,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "play": {
+      "x": 324.9,
+      "y": 536.4,
+      "right": 366.9,
+      "bottom": 596.4,
+      "w": 42,
+      "h": 60,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "controlCoverOverlap": false,
+    "controlInfoOverlap": false,
+    "controlVisible": true,
+    "coverInViewport": true,
+    "controlsInViewport": true,
+    "scrollIsolation": true,
+    "viewport": {
+      "w": 1792,
+      "h": 856
+    },
+    "pass": true
+  },
+  {
+    "case": "minimal_phone_390",
+    "cover": {
+      "x": 43.3,
+      "y": 13,
+      "right": 91.3,
+      "bottom": 61,
+      "w": 48,
+      "h": 48,
+      "position": "relative",
+      "order": "0",
+      "display": "block"
+    },
+    "control": {
+      "x": 12,
+      "y": 730,
+      "right": 252,
+      "bottom": 786,
+      "w": 240,
+      "h": 56,
+      "position": "fixed",
+      "order": "4",
+      "display": "flex"
+    },
+    "info": {
+      "x": 99.3,
+      "y": 15.3,
+      "right": 182,
+      "bottom": 58.7,
+      "w": 82.7,
+      "h": 43.4,
+      "position": "relative",
+      "order": "1",
+      "display": "flex"
+    },
+    "volume": {
+      "x": 12,
+      "y": 804,
+      "right": 222,
+      "bottom": 834,
+      "w": 210,
+      "h": 30,
+      "position": "fixed",
+      "order": "5",
+      "display": "flex"
+    },
+    "header": {
+      "x": 43.3,
+      "y": 8,
+      "right": 182,
+      "bottom": 66,
+      "w": 138.7,
+      "h": 58,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "lyrics": {
+      "x": 8,
+      "y": 78,
+      "right": 382,
+      "bottom": 716,
+      "w": 374,
+      "h": 638,
+      "position": "absolute",
+      "order": "0",
+      "display": "flex"
+    },
+    "close": {
+      "x": 344,
+      "y": 8,
+      "right": 382,
+      "bottom": 52,
+      "w": 38,
+      "h": 44,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "play": {
+      "x": 59,
+      "y": 739,
+      "right": 97,
+      "bottom": 777,
+      "w": 38,
+      "h": 38,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "controlCoverOverlap": false,
+    "controlInfoOverlap": false,
+    "controlVisible": true,
+    "coverInViewport": true,
+    "controlsInViewport": true,
+    "scrollIsolation": true,
+    "viewport": {
+      "w": 390,
+      "h": 844
+    },
+    "pass": true
+  },
+  {
+    "case": "cover_phone_390",
+    "cover": {
+      "x": 10,
+      "y": 13,
+      "right": 58,
+      "bottom": 61,
+      "w": 48,
+      "h": 48,
+      "position": "relative",
+      "order": "0",
+      "display": "block"
+    },
+    "control": {
+      "x": 12,
+      "y": 730,
+      "right": 252,
+      "bottom": 786,
+      "w": 240,
+      "h": 56,
+      "position": "fixed",
+      "order": "-1",
+      "display": "flex"
+    },
+    "info": {
+      "x": 66,
+      "y": 15.3,
+      "right": 148.7,
+      "bottom": 58.7,
+      "w": 82.7,
+      "h": 43.4,
+      "position": "relative",
+      "order": "1",
+      "display": "flex"
+    },
+    "volume": {
+      "x": 12,
+      "y": 804,
+      "right": 222,
+      "bottom": 834,
+      "w": 210,
+      "h": 30,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "header": {
+      "x": 10,
+      "y": 8,
+      "right": 148.7,
+      "bottom": 66,
+      "w": 138.7,
+      "h": 58,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "lyrics": {
+      "x": 8,
+      "y": 78,
+      "right": 382,
+      "bottom": 716,
+      "w": 374,
+      "h": 638,
+      "position": "absolute",
+      "order": "0",
+      "display": "flex"
+    },
+    "close": {
+      "x": 344,
+      "y": 8,
+      "right": 382,
+      "bottom": 52,
+      "w": 38,
+      "h": 44,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "play": {
+      "x": 59,
+      "y": 739,
+      "right": 97,
+      "bottom": 777,
+      "w": 38,
+      "h": 38,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "controlCoverOverlap": false,
+    "controlInfoOverlap": false,
+    "controlVisible": true,
+    "coverInViewport": true,
+    "controlsInViewport": true,
+    "scrollIsolation": true,
+    "viewport": {
+      "w": 390,
+      "h": 844
+    },
+    "pass": true
+  },
+  {
+    "case": "minimal_phone_320",
+    "cover": {
+      "x": 0,
+      "y": 13,
+      "right": 48,
+      "bottom": 61,
+      "w": 48,
+      "h": 48,
+      "position": "relative",
+      "order": "0",
+      "display": "block"
+    },
+    "control": {
+      "x": 12,
+      "y": 490,
+      "right": 182,
+      "bottom": 582,
+      "w": 170,
+      "h": 92,
+      "position": "fixed",
+      "order": "4",
+      "display": "flex"
+    },
+    "info": {
+      "x": 56,
+      "y": 15.3,
+      "right": 138.7,
+      "bottom": 58.7,
+      "w": 82.7,
+      "h": 43.4,
+      "position": "relative",
+      "order": "1",
+      "display": "flex"
+    },
+    "volume": {
+      "x": 12,
+      "y": 600,
+      "right": 158,
+      "bottom": 630,
+      "w": 146,
+      "h": 30,
+      "position": "fixed",
+      "order": "5",
+      "display": "flex"
+    },
+    "header": {
+      "x": 0,
+      "y": 8,
+      "right": 138.7,
+      "bottom": 66,
+      "w": 138.7,
+      "h": 58,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "lyrics": {
+      "x": 8,
+      "y": 78,
+      "right": 312,
+      "bottom": 512,
+      "w": 304,
+      "h": 434,
+      "position": "absolute",
+      "order": "0",
+      "display": "flex"
+    },
+    "close": {
+      "x": 274,
+      "y": 8,
+      "right": 312,
+      "bottom": 52,
+      "w": 38,
+      "h": 44,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "play": {
+      "x": 60,
+      "y": 499,
+      "right": 98,
+      "bottom": 537,
+      "w": 38,
+      "h": 38,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "controlCoverOverlap": false,
+    "controlInfoOverlap": false,
+    "controlVisible": true,
+    "coverInViewport": true,
+    "controlsInViewport": true,
+    "scrollIsolation": true,
+    "viewport": {
+      "w": 320,
+      "h": 640
+    },
+    "pass": true
+  },
+  {
+    "case": "cover_phone_320",
+    "cover": {
+      "x": 10,
+      "y": 13,
+      "right": 58,
+      "bottom": 61,
+      "w": 48,
+      "h": 48,
+      "position": "relative",
+      "order": "0",
+      "display": "block"
+    },
+    "control": {
+      "x": 12,
+      "y": 490,
+      "right": 182,
+      "bottom": 582,
+      "w": 170,
+      "h": 92,
+      "position": "fixed",
+      "order": "-1",
+      "display": "flex"
+    },
+    "info": {
+      "x": 66,
+      "y": 15.3,
+      "right": 148.7,
+      "bottom": 58.7,
+      "w": 82.7,
+      "h": 43.4,
+      "position": "relative",
+      "order": "1",
+      "display": "flex"
+    },
+    "volume": {
+      "x": 12,
+      "y": 600,
+      "right": 158,
+      "bottom": 630,
+      "w": 146,
+      "h": 30,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "header": {
+      "x": 10,
+      "y": 8,
+      "right": 148.7,
+      "bottom": 66,
+      "w": 138.7,
+      "h": 58,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "lyrics": {
+      "x": 8,
+      "y": 78,
+      "right": 312,
+      "bottom": 512,
+      "w": 304,
+      "h": 434,
+      "position": "absolute",
+      "order": "0",
+      "display": "flex"
+    },
+    "close": {
+      "x": 274,
+      "y": 8,
+      "right": 312,
+      "bottom": 52,
+      "w": 38,
+      "h": 44,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "play": {
+      "x": 60,
+      "y": 499,
+      "right": 98,
+      "bottom": 537,
+      "w": 38,
+      "h": 38,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "controlCoverOverlap": false,
+    "controlInfoOverlap": false,
+    "controlVisible": true,
+    "coverInViewport": true,
+    "controlsInViewport": true,
+    "scrollIsolation": true,
+    "viewport": {
+      "w": 320,
+      "h": 640
+    },
+    "pass": true
+  },
+  {
+    "case": "minimal_mobile_window",
+    "cover": {
+      "x": 12,
+      "y": 15,
+      "right": 62,
+      "bottom": 65,
+      "w": 50,
+      "h": 50,
+      "position": "relative",
+      "order": "0",
+      "display": "block"
+    },
+    "control": {
+      "x": 14,
+      "y": 778,
+      "right": 434,
+      "bottom": 838,
+      "w": 420,
+      "h": 60,
+      "position": "fixed",
+      "order": "4",
+      "display": "flex"
+    },
+    "info": {
+      "x": 72,
+      "y": 16.7,
+      "right": 1157,
+      "bottom": 63.3,
+      "w": 1085,
+      "h": 46.7,
+      "position": "relative",
+      "order": "1",
+      "display": "flex"
+    },
+    "volume": {
+      "x": 14,
+      "y": 856,
+      "right": 244,
+      "bottom": 888,
+      "w": 230,
+      "h": 32,
+      "position": "fixed",
+      "order": "5",
+      "display": "flex"
+    },
+    "header": {
+      "x": 12,
+      "y": 10,
+      "right": 1157,
+      "bottom": 70,
+      "w": 1145,
+      "h": 60,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "lyrics": {
+      "x": 10,
+      "y": 82,
+      "right": 1355,
+      "bottom": 768,
+      "w": 1345,
+      "h": 686,
+      "position": "absolute",
+      "order": "0",
+      "display": "flex"
+    },
+    "close": {
+      "x": 1315,
+      "y": 14,
+      "right": 1351,
+      "bottom": 50,
+      "w": 36,
+      "h": 36,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "play": {
+      "x": 144.5,
+      "y": 787,
+      "right": 186.5,
+      "bottom": 829,
+      "w": 42,
+      "h": 42,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "controlCoverOverlap": false,
+    "controlInfoOverlap": false,
+    "controlVisible": true,
+    "coverInViewport": true,
+    "controlsInViewport": true,
+    "scrollIsolation": true,
+    "viewport": {
+      "w": 1365,
+      "h": 900
+    },
+    "pass": true
+  },
+  {
+    "case": "cover_mobile_window",
+    "cover": {
+      "x": 12,
+      "y": 15,
+      "right": 62,
+      "bottom": 65,
+      "w": 50,
+      "h": 50,
+      "position": "relative",
+      "order": "0",
+      "display": "block"
+    },
+    "control": {
+      "x": 14,
+      "y": 778,
+      "right": 434,
+      "bottom": 838,
+      "w": 420,
+      "h": 60,
+      "position": "fixed",
+      "order": "-2",
+      "display": "flex"
+    },
+    "info": {
+      "x": 72,
+      "y": 16.7,
+      "right": 1157,
+      "bottom": 63.3,
+      "w": 1085,
+      "h": 46.7,
+      "position": "relative",
+      "order": "1",
+      "display": "flex"
+    },
+    "volume": {
+      "x": 14,
+      "y": 856,
+      "right": 244,
+      "bottom": 888,
+      "w": 230,
+      "h": 32,
+      "position": "fixed",
+      "order": "-1",
+      "display": "flex"
+    },
+    "header": {
+      "x": 12,
+      "y": 10,
+      "right": 1157,
+      "bottom": 70,
+      "w": 1145,
+      "h": 60,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "lyrics": {
+      "x": 10,
+      "y": 82,
+      "right": 1355,
+      "bottom": 768,
+      "w": 1345,
+      "h": 686,
+      "position": "absolute",
+      "order": "0",
+      "display": "flex"
+    },
+    "close": {
+      "x": 1315,
+      "y": 14,
+      "right": 1351,
+      "bottom": 50,
+      "w": 36,
+      "h": 36,
+      "position": "fixed",
+      "order": "0",
+      "display": "flex"
+    },
+    "play": {
+      "x": 144.5,
+      "y": 787,
+      "right": 186.5,
+      "bottom": 829,
+      "w": 42,
+      "h": 42,
+      "position": "relative",
+      "order": "0",
+      "display": "flex"
+    },
+    "controlCoverOverlap": false,
+    "controlInfoOverlap": false,
+    "controlVisible": true,
+    "coverInViewport": true,
+    "controlsInViewport": true,
+    "scrollIsolation": true,
+    "viewport": {
+      "w": 1365,
+      "h": 900
+    },
+    "pass": true
+  }
+]

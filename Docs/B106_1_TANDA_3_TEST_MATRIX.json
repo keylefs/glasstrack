@@ -1,0 +1,103 @@
+{
+  "product": "Glasstrack Pro B106.1 Tanda 3 — Mobile Full Player Redesign",
+  "build_date": "2026-12-12",
+  "base": "B106.1 Tanda 2.1 Primary Layer Overlap Bug Fix",
+  "checks": [
+    {
+      "id": "js-syntax",
+      "method": "node --check script.js",
+      "result": "pass",
+      "scope": "static"
+    },
+    {
+      "id": "html-ids",
+      "method": "BeautifulSoup duplicate ID scan",
+      "result": "pass",
+      "details": "1327 IDs, 0 duplicates"
+    },
+    {
+      "id": "css-parse",
+      "method": "tinycss2 parse stylesheet",
+      "result": "pass",
+      "details": "4548 top-level rules, 0 parse errors"
+    },
+    {
+      "id": "visualizer-mobile",
+      "method": "Chromium isolated execution of drawPlayerVisualizer",
+      "result": "pass",
+      "details": "44 horizontal rounded bars at medium quality"
+    },
+    {
+      "id": "visualizer-desktop",
+      "method": "Chromium isolated execution of drawPlayerVisualizer",
+      "result": "pass",
+      "details": "32 legacy vertical bars retained outside mobile expanded mode"
+    },
+    {
+      "id": "mobile-360x640",
+      "method": "Chromium reduced DOM with project CSS and player markup",
+      "result": "pass",
+      "details": "128px cover, 26px visualizer, no measured overlap"
+    },
+    {
+      "id": "mobile-390x844",
+      "method": "Chromium reduced DOM with project CSS and player markup",
+      "result": "pass",
+      "details": "228px cover, 32px visualizer, no measured overlap"
+    },
+    {
+      "id": "mobile-430x932",
+      "method": "Chromium reduced DOM with project CSS and player markup",
+      "result": "pass",
+      "details": "242px cover, 32px visualizer, no measured overlap"
+    },
+    {
+      "id": "reduced-motion",
+      "method": "Chromium emulate prefers-reduced-motion: reduce",
+      "result": "pass",
+      "details": "Ambient background animation disabled"
+    },
+    {
+      "id": "cover-contrast-dark",
+      "method": "synthetic SVG dark/purple cover",
+      "result": "pass",
+      "details": "rgb(160 96 224), white foreground"
+    },
+    {
+      "id": "cover-contrast-light",
+      "method": "synthetic SVG light/yellow cover",
+      "result": "pass",
+      "details": "rgb(255 224 128), dark foreground"
+    },
+    {
+      "id": "full-application-browser",
+      "method": "launch complete project in Chromium",
+      "result": "blocked",
+      "details": "Browser environment returned ERR_BLOCKED_BY_ADMINISTRATOR; user Chrome/Edge acceptance pending"
+    },
+    {
+      "id": "real-audio-and-personal-library",
+      "method": "real user library and audio session",
+      "result": "not-run",
+      "details": "Requires user-side verification; not simulated as passed"
+    },
+    {
+      "id": "pc-normal-isolation",
+      "method": "Computed-style comparison at 1366x768 against Tanda 2.1",
+      "result": "pass",
+      "details": "No difference in checked player-card properties in desktop-normal mode"
+    },
+    {
+      "id": "pc-theater-isolation",
+      "method": "Computed-style comparison at 1366x768 against Tanda 2.1",
+      "result": "pass",
+      "details": "No difference in checked player-card properties in PC theater mode"
+    },
+    {
+      "id": "tanda-2-1-library-layer-preservation",
+      "method": "Byte comparison of mobile compact-bar/library placement manager",
+      "result": "pass",
+      "details": "The Tanda 2.1 placement manager is identical to the base version"
+    }
+  ]
+}

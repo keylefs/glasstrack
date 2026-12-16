@@ -1,0 +1,2 @@
+Resultado de la matriz heredada B102.3: ALL_LAYOUT_CASES_PASSED 10.
+Se separó este marcador de texto del archivo JSON para mantener el JSON válido; no se modificaron los resultados de las pruebas.

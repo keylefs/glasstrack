@@ -1,0 +1,19 @@
+{
+  "playlist": {
+    "idReuseBlocked": true,
+    "exactTitleArtistFound": true,
+    "ambiguousNotMatched": true,
+    "fingerprintMismatchBlocked": true
+  },
+  "storage": {
+    "blobVerified": true,
+    "emptyBlobRejected": true,
+    "noEmptyRecord": true,
+    "reconnectPreservedSong": true
+  },
+  "missingDatabaseGuard": {
+    "historyEvidence": true,
+    "createdNoEmptyDatabase": true,
+    "warningClass": true
+  }
+}

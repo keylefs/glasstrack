@@ -1,0 +1,75 @@
+{
+  "release": "Glasstrack Pro B103.1 Pre-Beta",
+  "date": "2026-12-06",
+  "method": "Chromium layout verification using real project HTML/CSS with static demo music metadata; application JavaScript syntax checked separately.",
+  "checks": {
+    "javascript_syntax": "passed (node --check script.js)",
+    "html_ids": "1265 unique IDs; no duplicates",
+    "css_parse": "passed (tinycss2; no parse errors)",
+    "mobile_focus_button": "hidden (computed display:none)",
+    "mobile_actions": [
+      "Añadir música",
+      "Ordenar",
+      "Vista"
+    ],
+    "mobile_tabs": [
+      "Canciones",
+      "Me Gusta",
+      "Ocultos",
+      "Playlists"
+    ],
+    "collapse_handle": "removed from markup",
+    "playlists_placement": "mobile library-nav; desktop anchor retained",
+    "pc_split": "50/50 columns",
+    "data_safety": "No storage/database clearing or library deletion added"
+  },
+  "mobile_viewports": [
+    {
+      "size": "320x640",
+      "library": "no horizontal overflow",
+      "full_player": "X, cover, progress, controls, volume, lyrics and tools fit within viewport"
+    },
+    {
+      "size": "360x740",
+      "library": "no horizontal overflow",
+      "full_player": "layout fits; lyrics panel internal scroll"
+    },
+    {
+      "size": "390x844",
+      "library": "no horizontal overflow",
+      "full_player": "layout fits; lyrics panel internal scroll"
+    },
+    {
+      "size": "600x900",
+      "library": "no horizontal overflow",
+      "full_player": "layout fits"
+    },
+    {
+      "size": "900x900 touch",
+      "library": "no horizontal overflow",
+      "full_player": "layout fits"
+    }
+  ],
+  "pc_split_viewports": [
+    {
+      "size": "1365x900",
+      "columns_px": [
+        657,
+        657
+      ],
+      "horizontal_overflow": false
+    },
+    {
+      "size": "1920x1080",
+      "columns_px": [
+        933,
+        933
+      ],
+      "horizontal_overflow": false
+    }
+  ],
+  "limitations": [
+    "The preview screenshots use demo text/cover art and do not prove real audio playback or the user’s IndexedDB/LocalStorage behaviour.",
+    "Full application interaction with the personal music library should be tested in the user’s Chrome/Edge after installing to a backup copy."
+  ]
+}

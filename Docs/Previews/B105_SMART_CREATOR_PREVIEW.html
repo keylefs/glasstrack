@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/><title>Glasstrack B105 Smart Creator — Vista previa</title><link href="../../styles.css?v=b105-smart-creator-knowledge-intelligence-20261208-v2" rel="stylesheet"/><style>html,body{margin:0;min-height:100%;background:#090910;color:#f5f3fa;font-family:Inter,system-ui,Segoe UI,sans-serif}body{overflow:hidden}.gt-creator-modal{position:fixed!important;inset:0!important;display:flex!important;align-items:center!important;justify-content:center!important;background:rgba(5,5,10,.82)!important}.gt-creator-dialog{height:min(1100px,96dvh)!important;width:min(1060px,100%)!important}.gt-creator-hero{--gt-creator-hero-image:url("B105_DEMO_HERO.svg")}#creator-profile-avatar{content:url("B105_DEMO_AVATAR.svg")} .gt-creator-demo-ribbon{position:fixed;right:18px;top:18px;z-index:200000;padding:7px 11px;border-radius:999px;background:#f1cb88;color:#241e29;font-weight:800;font-size:10px;letter-spacing:.08em;box-shadow:0 5px 20px #0008}.gt-creator-avatar-wrap{overflow:hidden}.gt-creator-hero-credit{max-width:65%}@media(max-width:700px){.gt-creator-dialog{height:100dvh!important;width:100%!important}.gt-creator-demo-ribbon{top:8px;right:8px;font-size:8px;padding:5px 8px}}</style></head><body><section aria-hidden="false" aria-labelledby="creator-profile-name" aria-modal="true" class="gt-creator-modal" id="creator-profile-modal" role="dialog">
+<div class="gt-creator-backdrop" data-creator-close=""></div>
+<div class="gt-creator-dialog" role="document">
+<header class="gt-creator-topbar">
+<div class="gt-creator-brand"><span class="gt-creator-brand-mark">♪</span><span>GLASSTRACK <small>CREATOR INTELLIGENCE</small></span></div>
+<div class="gt-creator-top-actions">
+<button aria-label="Investigar o actualizar perfil" class="gt-creator-icon-btn" id="creator-refresh-btn" title="Investigar o actualizar perfil" type="button">↻</button>
+<button aria-label="Cerrar perfil" class="gt-creator-icon-btn" id="creator-close-btn" title="Cerrar perfil" type="button">×</button>
+</div>
+</header>
+<div aria-label="Descubrir creadores musicales" class="gt-creator-explorebar" role="search">
+<div class="gt-creator-explore-copy"><strong>Descubre cualquier creador</strong><small>Busca aunque todavía no tengas sus canciones.</small></div>
+<div class="gt-creator-explore-input"><input autocomplete="off" id="creator-global-search" maxlength="120" placeholder="Nombre del artista, productor o compositor" type="search"/><button id="creator-global-search-btn" type="button">Buscar</button></div>
+</div>
+<main class="gt-creator-scroll">
+<section class="gt-creator-hero" id="creator-profile-hero">
+<div class="gt-creator-hero-shade"></div>
+<div class="gt-creator-hero-content">
+<div class="gt-creator-avatar-wrap"><img alt="Imagen del creador" class="gt-creator-avatar" id="creator-profile-avatar" src=""/></div>
+<div class="gt-creator-identity">
+<div class="gt-creator-eyebrow" id="creator-profile-kind">PERFIL MUSICAL</div>
+<h2 id="creator-profile-name">Creador desconocido</h2>
+<p class="gt-creator-realname" id="creator-profile-realname">Nombre real no verificado</p>
+<div class="gt-creator-status-row"><span class="gt-creator-status" id="creator-profile-status">Perfil local</span><span class="gt-creator-confidence" id="creator-profile-confidence">Información pendiente</span></div>
+<div class="gt-creator-completeness"><div><span>Conocimiento del creador</span><strong id="creator-profile-completeness-label">0%</strong></div><div class="gt-creator-completeness-track"><i id="creator-profile-completeness-fill"></i></div></div>
+</div>
+</div>
+<div class="gt-creator-hero-credit"><span id="creator-profile-image-credit">Foto de perfil: fuente pendiente</span><span class="gt-creator-hero-credit-separator">·</span><span id="creator-profile-hero-credit">Fondo artístico independiente: pendiente</span></div>
+</section>
+<section class="gt-creator-section gt-creator-social-section">
+<div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">PRESENCIA PÚBLICA</span><h3>Plataformas y enlaces</h3></div><span class="gt-creator-updated" id="creator-profile-updated">Sin investigar</span></div>
+<div class="gt-creator-platform-links" id="creator-profile-links"><span class="gt-creator-muted">Los enlaces oficiales aparecerán cuando se verifiquen.</span></div>
+<div class="gt-creator-external-metrics" id="creator-profile-external-metrics"></div>
+<div class="gt-creator-monthly-panel" id="creator-profile-spotify-monthly"></div>
+<div class="gt-creator-metric-history" id="creator-profile-metric-history"></div>
+<p class="gt-creator-data-note">Las reproducciones, visualizaciones, seguidores y popularidad son métricas distintas. Cada cifra conserva la plataforma, su fuente y la fecha de consulta; no se suman entre plataformas.</p>
+</section>
+<section class="gt-creator-section gt-creator-spotify-catalog-section">
+<div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">CATÁLOGOS MUSICALES</span><h3>Canciones y lanzamientos</h3></div><a class="gt-creator-section-external" href="https://open.spotify.com/" id="creator-profile-spotify-link" rel="noopener noreferrer" target="_blank">Abrir Spotify ↗</a></div>
+<div class="gt-creator-subsection-title">Canciones encontradas en Spotify</div>
+<div class="gt-creator-catalog-grid" id="creator-profile-spotify-tracks"><span class="gt-creator-muted">Conecta Spotify para consultar su catálogo disponible.</span></div>
+<div class="gt-creator-subsection-title">Lanzamientos de Spotify y Apple Music</div>
+<div class="gt-creator-album-grid" id="creator-profile-spotify-albums"><span class="gt-creator-muted">Los lanzamientos aparecerán cuando la fuente los proporcione.</span></div>
+<p class="gt-creator-data-note">La selección de canciones del catálogo no se etiqueta como ranking oficial si la API no proporciona una clasificación vigente.</p>
+</section>
+<section class="gt-creator-section gt-creator-youtube-section">
+<div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">YOUTUBE</span><h3>Videos musicales destacados</h3></div><a class="gt-creator-section-external" href="https://www.youtube.com/" id="creator-profile-youtube-channel" rel="noopener noreferrer" target="_blank">Abrir canal ↗</a></div>
+<div class="gt-creator-video-grid" id="creator-profile-youtube-videos"><span class="gt-creator-muted">Con una clave de YouTube Data API y un canal confirmado, Glasstrack podrá mostrar videos y sus visualizaciones.</span></div>
+</section>
+<section class="gt-creator-section">
+<div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">BIOGRAFÍA Y TRAYECTORIA</span><h3>Acerca del creador</h3></div></div>
+<p class="gt-creator-bio" id="creator-profile-bio">Glasstrack buscará información biográfica pública y profesional sobre este creador.</p>
+<div class="gt-creator-facts" id="creator-profile-facts"></div>
+</section>
+<section class="gt-creator-section">
+<div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">TU BIBLIOTECA</span><h3>Tu actividad con este creador</h3></div><span class="gt-creator-local-pill">SOLO TU PERFIL</span></div>
+<div class="gt-creator-stat-grid">
+<article class="gt-creator-stat-card"><span>Reproducciones</span><strong id="creator-stat-plays">0</strong><small>En tu biblioteca</small></article>
+<article class="gt-creator-stat-card"><span>Tiempo escuchado</span><strong id="creator-stat-time">0 min</strong><small>Tiempo registrado localmente</small></article>
+<article class="gt-creator-stat-card"><span>Primera escucha</span><strong id="creator-stat-first">—</strong><small>Según tu historial</small></article>
+<article class="gt-creator-stat-card"><span>Última escucha</span><strong id="creator-stat-last">—</strong><small>Según tu historial</small></article>
+</div>
+<div class="gt-creator-habit-row"><span>Momento en que más lo escuchas</span><strong id="creator-profile-habit">Aún sin datos suficientes</strong></div>
+<div class="gt-creator-mode-title">¿Cómo lo escuchaste?</div>
+<div class="gt-creator-mode-stats" id="creator-profile-mode-stats"></div>
+<p class="gt-creator-data-note">Los conteos por modo empiezan a registrarse desde B104. Los datos anteriores se muestran solo cuando pueden reconstruirse del historial existente.</p>
+</section>
+<section class="gt-creator-section">
+<div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">MÚSICA RELACIONADA</span><h3>Canciones en tu biblioteca</h3></div><span class="gt-creator-local-pill" id="creator-profile-local-count">0 canciones</span></div>
+<div class="gt-creator-track-list" id="creator-profile-tracks"><span class="gt-creator-muted">Todavía no hay canciones locales asociadas.</span></div>
+<div class="gt-creator-external-search"><span>¿Buscas más música?</span><a href="https://www.youtube.com/" id="creator-youtube-search" rel="noopener noreferrer" target="_blank">Buscar en YouTube ↗</a></div>
+</section>
+<section class="gt-creator-section gt-creator-related-section">
+<div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">DESCUBRIMIENTO</span><h3>Creadores relacionados</h3></div><a class="gt-creator-section-external" href="https://open.spotify.com/" id="creator-profile-fans-link" rel="noopener noreferrer" target="_blank">Fans también escuchan ↗</a></div>
+<div class="gt-creator-related-grid" id="creator-profile-related"><span class="gt-creator-muted">Aquí aparecerán colaboradores y artistas conectados con tu biblioteca.</span></div>
+</section>
+<section class="gt-creator-section">
+<div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">CRÉDITOS MUSICALES</span><h3>Personas y colaboraciones</h3></div></div>
+<div class="gt-creator-credit-list" id="creator-profile-credits"><span class="gt-creator-muted">Los créditos se completarán con los metadatos y las fuentes encontradas.</span></div>
+<div class="gt-creator-section-heading gt-creator-discography-heading"><div><span class="gt-creator-kicker">LANZAMIENTOS</span><h3>Discografía encontrada</h3></div></div>
+<div class="gt-creator-release-list" id="creator-profile-discography"><span class="gt-creator-muted">Discografía pendiente de investigar.</span></div>
+</section>
+<section class="gt-creator-section gt-creator-source-section">
+<div class="gt-creator-section-heading"><div><span class="gt-creator-kicker">INVESTIGACIÓN AUTOMÁTICA</span><h3>Fuentes y actualización</h3></div></div>
+<div class="gt-creator-research-row"><span aria-live="polite" id="creator-research-status" role="status">Perfil básico creado desde tu biblioteca.</span><button class="gt-creator-secondary-btn" id="creator-research-library-btn" type="button">Investigar biblioteca</button></div>
+<div class="gt-creator-sources" id="creator-profile-sources"><span class="gt-creator-muted">Fuentes todavía no consultadas.</span></div>
+<div aria-live="polite" class="gt-creator-candidates" id="creator-profile-candidates"></div>
+<details class="gt-creator-connectors">
+<summary>Conexiones opcionales para ampliar resultados</summary>
+<div class="gt-creator-connector-body">
+<label for="creator-spotify-client-id">Spotify Client ID <span>(opcional)</span></label>
+<input autocomplete="off" id="creator-spotify-client-id" maxlength="120" placeholder="Client ID de tu aplicación Spotify" type="text"/>
+<div class="gt-creator-redirect-row"><span>Redirect URI de esta instalación</span><code id="creator-spotify-redirect">—</code></div>
+<button class="gt-creator-secondary-btn" id="creator-connect-spotify-btn" type="button">Conectar Spotify con PKCE</button>
+<span class="gt-creator-connector-help" id="creator-spotify-connection-status">Spotify requiere una aplicación propia y una Redirect URI registrada exactamente igual. No se utiliza Client Secret en el navegador.</span>
+<label for="creator-youtube-api-key">YouTube Data API Key <span>(opcional)</span></label>
+<input autocomplete="off" id="creator-youtube-api-key" maxlength="220" placeholder="Clave API restringida para YouTube Data API" type="password"/>
+<button class="gt-creator-secondary-btn" id="creator-save-youtube-key-btn" type="button">Guardar clave solo en esta sesión</button>
+<span class="gt-creator-connector-help">Sin esta clave se abrirá la búsqueda pública de YouTube, pero no se inventarán visualizaciones ni suscriptores. Restringe la clave a YouTube Data API y al origen de tu instalación.</span>
+</div>
+</details>
+</section>
+</main>
+<footer class="gt-creator-footer"><span>Las fichas y tus estadísticas se guardan localmente. Las imágenes y consultas externas pueden necesitar Internet.</span><button class="gt-creator-secondary-btn" id="creator-close-footer-btn" type="button">Cerrar perfil</button></footer>
+</div>
+</section><div class="gt-creator-demo-ribbon">MAQUETA · DATOS FICTICIOS</div><script>(()=>{
+const $=id=>document.getElementById(id); const set=(id,value)=>{const el=$(id);if(el)el.textContent=value}; const html=(id,value)=>{const el=$(id);if(el)el.innerHTML=value};
+set('creator-profile-name','NOVA LANE');set('creator-profile-realname','Nombre real publicado: ejemplo de demostración');set('creator-profile-kind','ARTISTA · PRODUCTORA · COMPOSITORA');set('creator-profile-status','Perfil enriquecido');set('creator-profile-confidence','Coincidencias de fuentes de ejemplo');set('creator-profile-completeness-label','92%');$('creator-profile-completeness-fill').style.width='92%';set('creator-profile-updated','Actualizado: 8 dic 2026');set('creator-profile-bio','NOVA LANE es una artista ficticia creada únicamente para esta maqueta. Su perfil muestra cómo se reunirían su trayectoria musical, catálogo, créditos, redes y actividad pública en un solo lugar. Los datos y nombres de esta vista no corresponden a una persona real.');set('creator-profile-image-credit','Avatar ilustrativo · recurso local de demostración');set('creator-profile-hero-credit','Cabecera independiente · arte abstracto de demostración');
+html('creator-profile-links',['Spotify','Apple Music','YouTube','Instagram','Facebook','Sitio oficial'].map(x=>`<span class="gt-creator-platform-link"><i class="dot"></i>${x} ↗</span>`).join(''));
+html('creator-profile-external-metrics',[
+['Popularidad Spotify','78 / 100','Ejemplo ilustrativo · no es dato real'],['Oyentes mensuales','3,159','Ejemplo ilustrativo · consultar fuente'],['Suscriptores YouTube','850 mil','Canal ficticio · dato de ejemplo'],['Visualizaciones del canal','12.8 M','Canal ficticio · dato de ejemplo']
+].map(x=>`<article class="gt-creator-external-card"><span>${x[0]}</span><strong>${x[1]}</strong><small>${x[2]} · 8 dic 2026</small></article>`).join(''));
+html('creator-profile-spotify-monthly','<div class="gt-creator-monthly-value"><span>OYENTES MENSUALES EN SPOTIFY</span><strong>3,159 · EJEMPLO</strong><small>Dato ficticio para mostrar la presentación de la métrica.</small><a href="#">Abrir perfil en Spotify ↗</a></div>');
+html('creator-profile-metric-history','<span>Evolución registrada · ejemplo de diseño</span><div class="gt-creator-history-bars">'+[10,15,18,22,24,29,31,34].map(h=>`<i style="height:${h}px"></i>`).join('')+'</div><small class="gt-creator-history-label">Datos ficticios; el historial real empieza con las consultas guardadas.</small>');
+set('creator-profile-spotify-link','Abrir Spotify ↗');html('creator-profile-spotify-tracks',[
+['After the Rain','Single · 3:24'],['Midnight Roads','Album · 3:51'],['Light Between Us','Single · 2:58'],['Echoes Again','Album · 4:02']
+].map(x=>`<div class="gt-creator-catalog-track"><span class="gt-creator-catalog-placeholder">♫</span><span><strong>${x[0]}</strong><small>${x[1]}</small></span><b>Spotify ↗</b></div>`).join(''));
+html('creator-profile-spotify-albums',[['Northern Lights','Album · 2025'],['First Signal','EP · 2024'],['After the Rain','Single · 2026']].map(x=>`<div class="gt-creator-album-card"><span class="gt-creator-album-placeholder">♫</span><strong>${x[0]}</strong><small>${x[1]}</small></div>`).join(''));
+html('creator-profile-youtube-videos',[['Official Video · After the Rain','1.2 M vistas'],['Live Session · Midnight Roads','640 mil vistas']].map(x=>`<div class="gt-creator-video-card"><span class="gt-creator-video-placeholder">▶</span><span><strong>${x[0]}</strong><small>${x[1]} · ejemplo</small></span></div>`).join(''));
+html('creator-profile-facts',['Pop alternativo','Electrónica','Productora','Compositora','Lanzamientos 2024–2026','Independiente'].map(x=>`<span class="gt-creator-fact">${x}</span>`).join(''));
+['creator-stat-plays','creator-stat-time','creator-stat-first','creator-stat-last'].forEach((id,i)=>set(id,['128','9 h 42 min','12 ene 2025','8 dic 2026'][i]));set('creator-profile-habit','Noche · 48% del tiempo');html('creator-profile-mode-stats',[['Reproductor normal','56'],['Modo Cine','42'],['Modo Visual','30'],['Modo Karaoke','8']].map(x=>`<article class="gt-creator-mode-card"><span>${x[0]}</span><strong>${x[1]} <small>reproducciones</small></strong><small>Ejemplo de demostración</small></article>`).join(''));
+html('creator-profile-tracks',[['Midnight Roads','Album · 3:51'],['After the Rain','Single · 3:24'],['Echoes Again','Album · 4:02']].map(x=>`<div class="gt-creator-track"><span class="gt-creator-track-art gt-creator-track-placeholder">♫</span><div class="gt-creator-track-main"><strong>${x[0]}</strong><small>${x[1]}</small></div><button class="gt-creator-play-btn">▶</button></div>`).join(''));set('creator-profile-local-count','3 canciones');
+html('creator-profile-related',[['MIRA SOL','Colaboración · 2 temas'],['ELIO NORTH','Productor · 1 crédito'],['NOIR WAVES','Artista relacionado']].map(x=>`<div class="gt-creator-related-card"><span class="gt-creator-related-avatar">${x[0][0]}</span><span><strong>${x[0]}</strong><small>${x[1]}</small></span>↗</div>`).join(''));
+html('creator-profile-credits',[['Composición','Mira Sol'],['Producción','Elio North'],['Mezcla','Noir Waves']].map(x=>`<div class="gt-creator-credit-item"><span>${x[0]}</span><strong>${x[1]}</strong></div>`).join(''));
+html('creator-profile-discography',[['Northern Lights','Álbum · 2025'],['First Signal','EP · 2024'],['After the Rain','Sencillo · 2026']].map(x=>`<div class="gt-creator-release-item"><span>${x[0]}</span><strong>${x[1]}</strong></div>`).join(''));
+set('creator-research-status','Investigación de ejemplo completada · datos de maqueta');html('creator-profile-sources',['Spotify','YouTube','Apple Music','MusicBrainz','Wikidata','Wikimedia Commons'].map(x=>`<span class="gt-creator-source-chip">✓ ${x}</span>`).join(''));
+const hero=$('creator-profile-hero');hero.style.setProperty('--gt-creator-hero-image','url("B105_DEMO_HERO.svg")');
+})();</script></body></html>

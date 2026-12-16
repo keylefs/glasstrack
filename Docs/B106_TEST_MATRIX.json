@@ -1,0 +1,57 @@
+{
+  "version": "B106 PRE-BETA",
+  "base": "B105 PRE-BETA",
+  "date": "2026-12-09",
+  "tests": [
+    {
+      "name": "JavaScript syntax",
+      "result": "PASS",
+      "method": "node --check script.js"
+    },
+    {
+      "name": "CSS parsing",
+      "result": "PASS",
+      "details": "4539 top-level rules/nodes; 0 parse errors"
+    },
+    {
+      "name": "HTML IDs",
+      "result": "PASS",
+      "details": "1324 IDs; 0 duplicates"
+    },
+    {
+      "name": "Literal DOM references",
+      "result": "PASS",
+      "details": "254 references; 0 missing except dynamic Rhythm IDs"
+    },
+    {
+      "name": "Karaoke migration and first-word logic",
+      "result": "PASS",
+      "method": "isolated Node test"
+    },
+    {
+      "name": "Translation partial persistence",
+      "result": "PASS",
+      "method": "IndexedDB merge logic stub test"
+    },
+    {
+      "name": "Photo color extraction",
+      "result": "PASS",
+      "method": "Chromium isolated image/canvas test"
+    },
+    {
+      "name": "Bridge compatibility",
+      "result": "PASS",
+      "details": "8 files byte-identical to B105"
+    },
+    {
+      "name": "Full Chrome / real music library",
+      "result": "NOT RUN",
+      "details": "Requires user installation and real browser data"
+    },
+    {
+      "name": "Live Spotify / YouTube / Meta APIs",
+      "result": "NOT RUN",
+      "details": "Requires user OAuth/API credentials"
+    }
+  ]
+}

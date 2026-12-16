@@ -1,0 +1,43 @@
+{
+  "version": "B106.2.1",
+  "scope": "startup-crash-fix-only",
+  "tests": [
+    {
+      "name": "javascript-syntax",
+      "result": "passed",
+      "method": "node --check"
+    },
+    {
+      "name": "html-unique-ids",
+      "result": "passed",
+      "count": 1325
+    },
+    {
+      "name": "css-parse",
+      "result": "passed"
+    },
+    {
+      "name": "no-parser-blocking-external-scripts",
+      "result": "passed"
+    },
+    {
+      "name": "optional-loader-shared-promise",
+      "result": "passed",
+      "detail": "two parallel requests inserted one script element"
+    },
+    {
+      "name": "indexeddb-schema-unchanged",
+      "result": "passed",
+      "detail": "no schema version bump"
+    },
+    {
+      "name": "bridge-unchanged",
+      "result": "passed",
+      "files": 8
+    }
+  ],
+  "not_certified": [
+    "full Chrome runtime on user's device",
+    "recovery of audio blobs already missing from IndexedDB"
+  ]
+}
