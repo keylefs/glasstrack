@@ -3925,6 +3925,10 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
             <span class="studio-skip-label">5s</span>
           </button>
+          <button id="btn-studio-browse-mobile" class="studio-browse-mobile" type="button" title="Buscar archivo de letras" aria-label="Buscar archivo de letras">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6.5h6l2 2h9v10.8a1.2 1.2 0 0 1-1.2 1.2H4.7a1.2 1.2 0 0 1-1.2-1.2z"/><path d="M3.5 9h17"/></svg>
+            <span>Buscar archivo</span><span class="studio-browse-chevron" aria-hidden="true">▾</span>
+          </button>
         </div>
         <div class="studio-speed-row">
           <span>Velocidad:</span>
@@ -3947,7 +3951,7 @@
           <input type="file" id="input-studio-file" accept=".txt,.lrc,.lrx" hidden>
         </div>
 
-        <div class="studio-batch-row">
+        <div class="studio-batch-row" id="studio-batch-adjustments">
           <span>Ajuste en lote:</span>
           <button class="studio-mini-btn" data-batch="-1000">-1s</button>
           <button class="studio-mini-btn" data-batch="-100">-100ms</button>
@@ -4357,7 +4361,7 @@
             <img id="app-info-rhythm-icon" class="app-info-rhythm-icon" src="img/favicon.png" alt="" aria-hidden="true" decoding="async">
             <h2>Glasstrack</h2>
           </div>
-          <p class="app-info-meta" id="app-info-version-label">Versión B107.7.8 · Corrección visual de Aleatorio en Modo Cine de PC</p>
+          <p class="app-info-meta" id="app-info-version-label">Versión B107.7.10 · Más espacio para las líneas sincronizadas</p>
           <p class="app-info-meta">Creado y desarrollado por <b>Keylefs RT</b></p>
         </div>
 
@@ -4372,26 +4376,23 @@
 
         
                 <div class="app-info-section" id="app-info-version-current">
-          <h4>Esta actualización · B107.7.8 · Corrección de Aleatorio en Modo Cine</h4>
+          <h4>Esta actualización · B107.7.10 · Reorganización móvil del Sincronizador de Letras</h4>
           <ul>
-            <li><b>Botón Aleatorio:</b> se corrigió el recorte del borde izquierdo que podía tapar parcialmente el botón en el Modo Cine clásico de PC.</li>
-            <li><b>Causa corregida:</b> la fila de controles podía sobrepasar el ancho de la columna de carátula y el contenedor del Cine recortaba el extremo que sobresalía.</li>
-            <li><b>Ajuste adaptativo:</b> se aplica un desplazamiento horizontal pequeño y calculado según el ancho de pantalla, sin cambiar el tamaño, el orden, la separación ni el funcionamiento de los botones.</li>
-            <li><b>Compatibilidad:</b> el ajuste se limita al Modo Cine clásico de PC. No altera la distribución móvil ni los temas personalizados.</li>
-            <li><b>Alcance:</b> no se modificaron reproducción, biblioteca, canciones, listas, calibraciones, archivos LRC, IndexedDB ni LocalStorage.</li>
+            <li><b>Espacio para las líneas:</b> en la interfaz celular se ocultan Anterior, Siguiente, Distribución manual, Ajustes de lote y sus cuatro incrementos/decrementos (-1 s, -100 ms, +100 ms y +1 s). La lista de líneas sincronizadas recibe el espacio liberado.</li>
+            <li><b>Recuperación:</b> se retiran de la vista móvil los botones Repetir marca y Volver al punto, junto con el aviso de estado asociado. No se elimina su lógica ni sus controles de la interfaz de PC.</li>
+            <li><b>Buscar archivo:</b> el selector compacto se coloca junto a los controles del reproductor en móvil y continúa abriendo el mismo selector de archivos .txt, .lrc y .lrx.</li>
+            <li><b>TAP SYNC:</b> se amplía a todo el ancho de su fila y aumenta su altura para facilitar la pulsación durante la sincronización.</li>
+            <li><b>Alcance:</b> la reorganización se activa únicamente al abrir el Modo Estudio en la interfaz celular. La interfaz de PC mantiene sus controles y distribución anteriores.</li>
+            <li><b>Protección:</b> no se cambia la sincronización, los tiempos LRC, las marcas de Karaoke, las traducciones guardadas, las canciones, las listas, IndexedDB ni LocalStorage.</li>
           </ul>
-          <p class="app-info-note">Parche visual localizado en la alineación del grupo de controles. No incorpora funciones nuevas ni modifica el motor de reproducción.</p>
+          <p class="app-info-note">Parche de distribución móvil. Los controles retirados de la vista celular siguen disponibles en PC; no se modifica el motor de sincronización.</p>
         </div>
 
-        <div class="app-info-section" id="app-info-version-b10777">
-          <h4>Versión anterior · B107.7.7 · Ayudas e interacción de letras</h4>
+        <div class="app-info-section" id="app-info-version-b10779">
+          <h4>Versión anterior · B107.7.9 · Ajustes iniciales de usabilidad móvil</h4>
           <ul>
-            <li><b>Ayudas de calibración:</b> se elevó la capa de las ayudas de Karaoke y Traducción en la interfaz móvil para que aparezcan delante del Modo Estudio, igual que la ayuda de Letras Normales.</li>
-            <li><b>Letras normales:</b> se puede pulsar una línea del panel de Letras para saltar al tiempo LRC correspondiente, cuando esa línea tenga una marca válida.</li>
-            <li><b>Modo Cine:</b> con Karaoke desactivado, pulsar cualquier palabra lleva al inicio del verso. Al activar el interruptor Karaoke del Cine, se puede saltar a una palabra individual si tiene una marca guardada.</li>
-            <li><b>Karaoke independiente:</b> conserva la selección por palabra y utiliza las marcas existentes. Si una palabra no tiene tiempo propio, se informa y se usa el inicio de su línea.</li>
-            <li><b>Selección de texto:</b> se conserva la selección nativa, el doble clic y el arrastre para copiar; la navegación por letras espera brevemente para no interrumpir esas acciones.</li>
-            <li><b>Protección LRC:</b> no se reescriben ni recalibran los tiempos existentes. La actualización solo añade interacción de navegación sobre las marcas guardadas.</li>
+            <li>Se añadieron reglas responsive para las pestañas Letras Normales, Calibrar Karaoke y Calibrar traducción.</li>
+            <li>Se conservaron los manejadores originales de sincronización y el contenido de las letras.</li>
           </ul>
         </div>
 

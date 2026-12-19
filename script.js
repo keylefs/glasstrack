@@ -18005,6 +18005,7 @@ const btnCloseStudio = document.getElementById('btn-close-studio');
 const studioDropzone = document.getElementById('studio-dropzone');
 const inputStudioFile = document.getElementById('input-studio-file');
 const btnStudioBrowse = document.getElementById('btn-studio-browse');
+const btnStudioBrowseMobile = document.getElementById('btn-studio-browse-mobile');
 const btnTapSync = document.getElementById('btn-tap-sync');
 const btnStudioPlayPause = document.getElementById('btn-studio-playpause');
 const btnStudioExport = document.getElementById('btn-studio-export');
@@ -18167,6 +18168,7 @@ if (studioDropzone) {
   });
 }
 if (btnStudioBrowse) btnStudioBrowse.addEventListener('click', () => { if (inputStudioFile) inputStudioFile.click(); });
+if (btnStudioBrowseMobile) btnStudioBrowseMobile.addEventListener('click', () => { playSFX('click'); if (inputStudioFile) inputStudioFile.click(); });
 if (inputStudioFile) inputStudioFile.addEventListener('change', (e) => handleStudioFile(e.target.files[0]));
 
 // TAP SYNC: marca líneas en Letras Normales y palabras secuenciales en Calibración Karaoke.
@@ -18757,6 +18759,7 @@ function activateStudioTab(mode, options = {}) {
   });
   if (studioLineList) studioLineList.classList.toggle('hidden', mode !== 'lines');
   if (studioDropzoneEl) studioDropzoneEl.classList.toggle('hidden', mode !== 'lines');
+  if (btnStudioBrowseMobile) btnStudioBrowseMobile.classList.toggle('hidden', mode !== 'lines');
   studioBatchRows.forEach(row => row.classList.toggle('hidden', mode !== 'lines'));
   if (studioKaraokePanel) studioKaraokePanel.classList.toggle('hidden', mode !== 'karaoke');
   if (studioTranslationPanel) {
