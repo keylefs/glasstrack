@@ -7304,6 +7304,16 @@ if (prevBtn) prevBtn.addEventListener('click', () => {
   navigatePlayableTrack(-1, { shouldPlay: true, allowWrap: true, useShuffle: isShuffle, notifyIfEmpty: true });
 });
 
+/* B107.7.2 — sincroniza estado visual y accesible de controles de reproducción. */
+function gtSyncPlaybackStateIndicator(button, active, stateName = 'active') {
+  if (!button) return;
+  const enabled = !!active;
+  button.classList.toggle('active', enabled);
+  button.classList.toggle('gt-state-active', enabled);
+  button.dataset.state = enabled ? stateName : 'inactive';
+  button.setAttribute('aria-pressed', String(enabled));
+}
+
 function setShuffleEnabled(enabled, persist = true) {
   isShuffle = !!enabled;
   if (isShuffle) {
@@ -7319,8 +7329,7 @@ function setShuffleEnabled(enabled, persist = true) {
   if (typeof clearVehicleQueuePreview === 'function') clearVehicleQueuePreview();
   [shuffleBtn, cinemaShuffleBtn].forEach(button => {
     if (!button) return;
-    button.classList.toggle('active', isShuffle);
-    button.setAttribute('aria-pressed', String(isShuffle));
+    gtSyncPlaybackStateIndicator(button, isShuffle, 'shuffle');
     button.title = isShuffle ? 'Aleatorio activado' : 'Aleatorio desactivado';
     button.setAttribute('aria-label', button.title);
   });
@@ -7339,13 +7348,13 @@ function syncLoopButtons() {
   [loopBtn, cinemaLoopBtn].forEach(button => {
     if (!button) return;
     const active = loopMode !== 0;
-    button.classList.toggle('active', active);
+    const stateName = loopMode === 2 ? 'repeat-one' : (loopMode === 1 ? 'repeat-all' : 'inactive');
+    gtSyncPlaybackStateIndicator(button, active, stateName);
     button.classList.toggle('repeat-one', loopMode === 2);
     if (button.id === 'loop') {
       const badge = document.getElementById('loop-one-badge');
       if (badge) badge.hidden = loopMode !== 2;
     }
-    button.setAttribute('aria-pressed', String(active));
     button.title = labels[loopMode];
     button.setAttribute('aria-label', labels[loopMode]);
     button.dataset.repeatMode = String(loopMode);
@@ -7436,8 +7445,7 @@ function syncFavoriteButtons(song = songList[currentIndex]) {
   const isFav = !!(song && song.isFav);
   [btnFav, cinemaFavBtn].forEach(button => {
     if (!button) return;
-    button.classList.toggle('active', isFav);
-    button.setAttribute('aria-pressed', String(isFav));
+    gtSyncPlaybackStateIndicator(button, isFav, 'liked');
     button.title = isFav ? 'Quitar de Me gusta' : 'Me gusta';
     button.setAttribute('aria-label', button.title);
   });
@@ -7958,6 +7966,7 @@ if (btnMiniPlayer) {
     }
 
     const mw = miniWin;
+    mw.document.body.className = 'mp-popup-body';
     const showBgFluid = ['cover','acrylic','custom'].includes(miniPlayerStyle.bg);
     const initialAccent = getMiniPlayerAccentColor();
     mw.document.title = 'Glasstrack · Mini reproductor';
@@ -8156,7 +8165,8 @@ window.addEventListener('pagehide', () => {
 // ==========================================
 const MINI_PLAYER_STYLE_KEY = 'glasstrack_mini_player_style_b96_1';
 const MINI_PLAYER_STYLE_LEGACY_KEY = 'glasstrack_mini_player_style_b91';
-let miniPlayerStyle = { bg: 'cover', opacity: 0.78, scale: 1, customImageData: '' };
+const MINI_PLAYER_LAYOUT_IDS = ['glass-bar','floating-card','glass-dock','glass-horizon','glass-atelier','glass-orbit','glass-wave','retro-deck','glass-vertical'];
+let miniPlayerStyle = { bg: 'cover', opacity: 0.78, scale: 1, customImageData: '', layout: 'floating-card' };
 try {
   const currentSavedMiniStyle = JSON.parse(localStorage.getItem(MINI_PLAYER_STYLE_KEY) || 'null');
   const legacySavedMiniStyle = currentSavedMiniStyle ? null : JSON.parse(localStorage.getItem(MINI_PLAYER_STYLE_LEGACY_KEY) || 'null');
@@ -8166,11 +8176,224 @@ try {
     else if (['cover','acrylic','black','white','transparent','custom'].includes(savedMiniStyle.bg)) miniPlayerStyle.bg = savedMiniStyle.bg;
     if (Number.isFinite(Number(savedMiniStyle.opacity))) miniPlayerStyle.opacity = Math.max(0.2, Math.min(1, Number(savedMiniStyle.opacity)));
     if (Number.isFinite(Number(savedMiniStyle.scale))) miniPlayerStyle.scale = Math.max(0.8, Math.min(1.4, Number(savedMiniStyle.scale)));
+    if (MINI_PLAYER_LAYOUT_IDS.includes(savedMiniStyle.layout)) miniPlayerStyle.layout = savedMiniStyle.layout;
   }
 } catch (_) {}
 function saveMiniPlayerStyle() {
-  try { localStorage.setItem(MINI_PLAYER_STYLE_KEY, JSON.stringify({ bg: miniPlayerStyle.bg, opacity: miniPlayerStyle.opacity, scale: miniPlayerStyle.scale })); } catch (_) {}
+  try { localStorage.setItem(MINI_PLAYER_STYLE_KEY, JSON.stringify({ bg: miniPlayerStyle.bg, opacity: miniPlayerStyle.opacity, scale: miniPlayerStyle.scale, layout: miniPlayerStyle.layout })); } catch (_) {}
 }
+const MINI_PLAYER_LAYOUT_CSS = `/* Distinct layouts for the independent Glasstrack desktop mini-player window. */
+body[data-mp-layout] .mp-shell { transition: border-radius .22s ease, padding .22s ease, max-width .22s ease, grid-template-columns .22s ease, gap .22s ease; }
+body[data-mp-layout] .mp-cover-wrap, body[data-mp-layout] .mp-info, body[data-mp-layout] .mp-controls { transition: width .22s ease, height .22s ease, margin .22s ease, gap .22s ease, transform .22s ease; }
+
+/* 1 — Glass Bar: one-line information with compact transport controls. */
+body.mp-popup-body[data-mp-layout="glass-bar"] .mp-shell { display:grid; max-width:none; grid-template-columns:58px minmax(0,1fr); grid-template-areas:"top top" "cover info" "progress progress" "times times" "controls controls" "volume volume"; align-content:center; gap:8px 13px; padding:13px 16px; border-radius:20px; }
+body.mp-popup-body[data-mp-layout="glass-bar"] .mp-topbar { grid-area:top; margin:0; }
+body.mp-popup-body[data-mp-layout="glass-bar"] .mp-cover-wrap { grid-area:cover; --mp-cover-diameter:56px; width:56px;height:56px;min-width:56px;min-height:56px;max-width:56px;max-height:56px;margin:0;border-radius:13px; }
+body.mp-popup-body[data-mp-layout="glass-bar"] #mini-cover { border-radius:11px; }
+body.mp-popup-body[data-mp-layout="glass-bar"] .mp-info { grid-area:info; align-self:center; text-align:left; margin:0; }
+body.mp-popup-body[data-mp-layout="glass-bar"] #mini-title { font-size:1rem; }
+body.mp-popup-body[data-mp-layout="glass-bar"] #mini-progress-container { grid-area:progress; margin-top:3px; }
+body.mp-popup-body[data-mp-layout="glass-bar"] .mp-times { grid-area:times; margin:0; }
+body.mp-popup-body[data-mp-layout="glass-bar"] .mp-controls { grid-area:controls; margin:0; gap:6px; }
+body.mp-popup-body[data-mp-layout="glass-bar"] .mp-controls button { width:34px;height:34px; }
+body.mp-popup-body[data-mp-layout="glass-bar"] #mini-play { width:44px;height:44px; }
+body.mp-popup-body[data-mp-layout="glass-bar"] .mp-volume { grid-area:volume; margin-top:2px; }
+body.mp-pip-body[data-mp-layout="glass-bar"] .mp-shell { grid-template-rows:auto auto auto auto; gap:8px; padding:12px 16px; border-radius:20px; }
+body.mp-pip-body[data-mp-layout="glass-bar"] .mp-track-meta { grid-template-columns:56px minmax(0,1fr); gap:11px; }
+body.mp-pip-body[data-mp-layout="glass-bar"] .mp-cover-wrap { --mp-cover-diameter:54px;width:54px;height:54px;min-width:54px;min-height:54px;max-width:54px;max-height:54px;border-radius:12px; }
+body.mp-pip-body[data-mp-layout="glass-bar"] #mini-cover { border-radius:10px; }
+body.mp-pip-body[data-mp-layout="glass-bar"] #mini-title { font-size:1.08rem; }
+body.mp-pip-body[data-mp-layout="glass-bar"] .mp-controls { grid-template-columns:1fr auto 1fr; gap:8px; }
+body.mp-pip-body[data-mp-layout="glass-bar"] .mp-controls button { width:34px;height:34px; }
+body.mp-pip-body[data-mp-layout="glass-bar"] #mini-play { width:48px;height:48px; }
+
+/* 2 — Floating Card: balanced centered artwork and controls. */
+body[data-mp-layout="floating-card"] .mp-shell { border-radius:26px; }
+body.mp-popup-body[data-mp-layout="floating-card"] .mp-shell { max-width:420px; }
+body.mp-popup-body[data-mp-layout="floating-card"] .mp-cover-wrap { --mp-cover-diameter:clamp(94px,min(39vw,30vh),138px); }
+body.mp-pip-body[data-mp-layout="floating-card"] .mp-track-meta { grid-template-columns:clamp(78px,14vh,112px) minmax(0,1fr); }
+
+/* 3 — Glass Dock: information and utility controls in a compact dock. */
+body.mp-popup-body[data-mp-layout="glass-dock"] .mp-shell { display:grid; max-width:620px; grid-template-columns:48px minmax(0,1fr) auto; grid-template-areas:"top top top" "cover info controls" "progress progress progress" "times times times" "volume volume volume"; align-content:center; gap:7px 11px; padding:12px 15px; border-radius:17px; }
+body.mp-popup-body[data-mp-layout="glass-dock"] .mp-topbar { grid-area:top; margin:0; }
+body.mp-popup-body[data-mp-layout="glass-dock"] .mp-cover-wrap { grid-area:cover; --mp-cover-diameter:46px;width:46px;height:46px;min-width:46px;min-height:46px;max-width:46px;max-height:46px;margin:0;border-radius:10px; }
+body.mp-popup-body[data-mp-layout="glass-dock"] #mini-cover { border-radius:8px; }
+body.mp-popup-body[data-mp-layout="glass-dock"] .mp-info { grid-area:info; text-align:left; margin:0; align-self:center; }
+body.mp-popup-body[data-mp-layout="glass-dock"] #mini-title { font-size:.9rem; }
+body.mp-popup-body[data-mp-layout="glass-dock"] #mini-artist { font-size:.7rem; }
+body.mp-popup-body[data-mp-layout="glass-dock"] .mp-controls { grid-area:controls; display:grid; grid-template-columns:repeat(4,29px); justify-content:center; align-content:center; gap:3px; margin:0; }
+body.mp-popup-body[data-mp-layout="glass-dock"] .mp-controls button { width:29px;height:29px; }
+body.mp-popup-body[data-mp-layout="glass-dock"] #mini-play { width:38px;height:38px; }
+body.mp-popup-body[data-mp-layout="glass-dock"] #mini-progress-container { grid-area:progress; }
+body.mp-popup-body[data-mp-layout="glass-dock"] .mp-times { grid-area:times; margin:0; }
+body.mp-popup-body[data-mp-layout="glass-dock"] .mp-volume { grid-area:volume; margin-top:2px; }
+body.mp-pip-body[data-mp-layout="glass-dock"] .mp-shell { grid-template-rows:auto auto auto auto; gap:7px; padding:10px 13px; border-radius:17px; }
+body.mp-pip-body[data-mp-layout="glass-dock"] .mp-track-meta { grid-template-columns:48px minmax(0,1fr); gap:9px; }
+body.mp-pip-body[data-mp-layout="glass-dock"] .mp-cover-wrap { --mp-cover-diameter:44px;width:44px;height:44px;min-width:44px;min-height:44px;max-width:44px;max-height:44px;border-radius:9px; }
+body.mp-pip-body[data-mp-layout="glass-dock"] #mini-cover { border-radius:7px; }
+body.mp-pip-body[data-mp-layout="glass-dock"] .mp-header-actions { gap:5px; }
+body.mp-pip-body[data-mp-layout="glass-dock"] .mp-controls { grid-template-columns:1fr auto 1fr; gap:6px; }
+body.mp-pip-body[data-mp-layout="glass-dock"] .mp-controls button { width:31px;height:31px; }
+body.mp-pip-body[data-mp-layout="glass-dock"] #mini-play { width:43px;height:43px; }
+
+/* 4 — Glass Horizon: panoramic cover, metadata and a full-width timeline. */
+body.mp-popup-body[data-mp-layout="glass-horizon"] .mp-shell { display:grid; max-width:760px; grid-template-columns:94px minmax(0,1fr); grid-template-areas:"top top" "cover info" "progress progress" "times times" "controls controls" "volume volume"; align-content:center; gap:9px 18px; padding:15px 20px; border-radius:23px; }
+body.mp-popup-body[data-mp-layout="glass-horizon"] .mp-topbar { grid-area:top; margin-bottom:1px; }
+body.mp-popup-body[data-mp-layout="glass-horizon"] .mp-cover-wrap { grid-area:cover; --mp-cover-diameter:90px;width:90px;height:90px;min-width:90px;min-height:90px;max-width:90px;max-height:90px;margin:0;border-radius:17px; }
+body.mp-popup-body[data-mp-layout="glass-horizon"] #mini-cover { border-radius:15px; }
+body.mp-popup-body[data-mp-layout="glass-horizon"] .mp-info { grid-area:info; text-align:left; margin:0; }
+body.mp-popup-body[data-mp-layout="glass-horizon"] #mini-title { font-size:clamp(1.1rem,2.7vw,1.65rem); }
+body.mp-popup-body[data-mp-layout="glass-horizon"] #mini-progress-container { grid-area:progress; height:7px; }
+body.mp-popup-body[data-mp-layout="glass-horizon"] .mp-times { grid-area:times; margin:0; }
+body.mp-popup-body[data-mp-layout="glass-horizon"] .mp-controls { grid-area:controls; margin:0; padding:5px 12px; border-radius:14px; background:rgba(255,255,255,.035); }
+body.mp-popup-body[data-mp-layout="glass-horizon"] .mp-volume { grid-area:volume; }
+body.mp-pip-body[data-mp-layout="glass-horizon"] .mp-shell { gap:12px; padding:16px 22px; border-radius:23px; }
+body.mp-pip-body[data-mp-layout="glass-horizon"] .mp-track-meta { grid-template-columns:90px minmax(0,1fr); gap:18px; }
+body.mp-pip-body[data-mp-layout="glass-horizon"] .mp-cover-wrap { --mp-cover-diameter:88px;width:88px;height:88px;min-width:88px;min-height:88px;max-width:88px;max-height:88px;border-radius:16px; }
+body.mp-pip-body[data-mp-layout="glass-horizon"] #mini-cover { border-radius:14px; }
+body.mp-pip-body[data-mp-layout="glass-horizon"] .mp-controls { padding:5px 12px; border-radius:14px; background:rgba(255,255,255,.035); }
+
+/* 5 — Glass Atelier: editorial split with prominent typography and artwork on the right. */
+body.mp-popup-body[data-mp-layout="glass-atelier"] .mp-shell { display:grid; max-width:600px; grid-template-columns:minmax(0,1.2fr) minmax(112px,.8fr); grid-template-areas:"top top" "info cover" "progress progress" "times times" "controls controls" "volume volume"; align-content:center; gap:9px 16px; padding:17px 20px; border-radius:12px 26px 12px 26px; }
+body.mp-popup-body[data-mp-layout="glass-atelier"] .mp-topbar { grid-area:top; margin:0; }
+body.mp-popup-body[data-mp-layout="glass-atelier"] .mp-cover-wrap { grid-area:cover; --mp-cover-diameter:116px;width:116px;height:116px;min-width:116px;min-height:116px;max-width:116px;max-height:116px;margin:0 0 0 auto;border-radius:7px; }
+body.mp-popup-body[data-mp-layout="glass-atelier"] #mini-cover { border-radius:5px; }
+body.mp-popup-body[data-mp-layout="glass-atelier"] .mp-info { grid-area:info; text-align:left; align-self:center; margin:0; }
+body.mp-popup-body[data-mp-layout="glass-atelier"] #mini-title { white-space:normal; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; font-size:clamp(1.1rem,2.8vw,1.7rem); letter-spacing:-.045em; }
+body.mp-popup-body[data-mp-layout="glass-atelier"] #mini-artist { white-space:normal; }
+body.mp-popup-body[data-mp-layout="glass-atelier"] #mini-progress-container { grid-area:progress; }
+body.mp-popup-body[data-mp-layout="glass-atelier"] .mp-times { grid-area:times; margin:0; }
+body.mp-popup-body[data-mp-layout="glass-atelier"] .mp-controls { grid-area:controls; margin:0; border-top:1px solid rgba(255,255,255,.12); padding-top:9px; }
+body.mp-popup-body[data-mp-layout="glass-atelier"] .mp-volume { grid-area:volume; }
+body.mp-pip-body[data-mp-layout="glass-atelier"] .mp-track-meta { grid-template-columns:minmax(0,1fr) 116px; grid-template-areas:"info cover"; gap:16px; }
+body.mp-pip-body[data-mp-layout="glass-atelier"] .mp-cover-wrap { grid-area:cover; --mp-cover-diameter:112px;width:112px;height:112px;min-width:112px;min-height:112px;max-width:112px;max-height:112px;border-radius:7px; }
+body.mp-pip-body[data-mp-layout="glass-atelier"] #mini-cover { border-radius:5px; }
+body.mp-pip-body[data-mp-layout="glass-atelier"] .mp-info { grid-area:info; text-align:left; }
+body.mp-pip-body[data-mp-layout="glass-atelier"] #mini-title { white-space:normal; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; font-size:clamp(1.1rem,2.8vw,1.7rem); }
+body.mp-pip-body[data-mp-layout="glass-atelier"] #mini-artist { white-space:normal; }
+body.mp-pip-body[data-mp-layout="glass-atelier"] .mp-controls { border-top:1px solid rgba(255,255,255,.12); padding-top:10px; }
+
+/* 6 — Glass Orbit: centered circular artwork with a soft orbital ring. */
+body.mp-popup-body[data-mp-layout="glass-orbit"] .mp-shell { display:flex; flex-direction:column; align-items:center; justify-content:center; max-width:420px; gap:9px; padding:14px 20px; border-radius:30px; text-align:center; }
+body.mp-popup-body[data-mp-layout="glass-orbit"] .mp-topbar { width:100%; margin:0; }
+body.mp-popup-body[data-mp-layout="glass-orbit"] .mp-cover-wrap { --mp-cover-diameter:clamp(112px,34vh,160px);width:var(--mp-cover-diameter);height:var(--mp-cover-diameter);min-width:var(--mp-cover-diameter);min-height:var(--mp-cover-diameter);max-width:var(--mp-cover-diameter);max-height:var(--mp-cover-diameter);margin:4px auto 2px;border:1px solid color-mix(in srgb,var(--mp-accent) 70%,white);box-shadow:0 0 0 8px color-mix(in srgb,var(--mp-accent) 10%,transparent),0 0 0 17px color-mix(in srgb,var(--mp-accent) 5%,transparent),0 15px 40px rgba(0,0,0,.42); }
+body.mp-popup-body[data-mp-layout="glass-orbit"] .mp-info { margin:0; text-align:center; }
+body.mp-popup-body[data-mp-layout="glass-orbit"] #mini-title { font-size:1.08rem; }
+body.mp-popup-body[data-mp-layout="glass-orbit"] #mini-progress-container { margin-top:5px; }
+body.mp-popup-body[data-mp-layout="glass-orbit"] .mp-times { width:100%; margin:0; }
+body.mp-popup-body[data-mp-layout="glass-orbit"] .mp-controls { width:100%; margin:0; }
+body.mp-popup-body[data-mp-layout="glass-orbit"] .mp-volume { width:100%; }
+body.mp-pip-body[data-mp-layout="glass-orbit"] .mp-shell { grid-template-rows:auto auto auto auto; justify-items:center; gap:10px; padding:15px 22px; border-radius:30px; }
+body.mp-pip-body[data-mp-layout="glass-orbit"] .mp-header { display:block; position:relative; width:100%; }
+body.mp-pip-body[data-mp-layout="glass-orbit"] .mp-track-meta { grid-template-columns:1fr; justify-items:center; text-align:center; gap:8px; }
+body.mp-pip-body[data-mp-layout="glass-orbit"] .mp-cover-wrap { --mp-cover-diameter:clamp(112px,30vh,156px);width:var(--mp-cover-diameter);height:var(--mp-cover-diameter);min-width:var(--mp-cover-diameter);min-height:var(--mp-cover-diameter);max-width:var(--mp-cover-diameter);max-height:var(--mp-cover-diameter);border:1px solid color-mix(in srgb,var(--mp-accent) 70%,white);box-shadow:0 0 0 8px color-mix(in srgb,var(--mp-accent) 10%,transparent),0 0 0 16px color-mix(in srgb,var(--mp-accent) 5%,transparent); }
+body.mp-pip-body[data-mp-layout="glass-orbit"] .mp-info { text-align:center; }
+body.mp-pip-body[data-mp-layout="glass-orbit"] .mp-header-actions { position:absolute;top:0;right:0; }
+body.mp-pip-body[data-mp-layout="glass-orbit"] .mp-controls { grid-template-columns:1fr auto 1fr; width:100%; }
+
+/* 7 — Glass Wave: a waveform-inspired timeline is the visual centerpiece. */
+body.mp-popup-body[data-mp-layout="glass-wave"] .mp-shell { max-width:570px; gap:12px; padding:17px 20px; border-radius:23px; }
+body.mp-popup-body[data-mp-layout="glass-wave"] .mp-cover-wrap { --mp-cover-diameter:86px;width:86px;height:86px;min-width:86px;min-height:86px;max-width:86px;max-height:86px;margin:4px auto 9px;border-radius:20px; }
+body.mp-popup-body[data-mp-layout="glass-wave"] #mini-cover { border-radius:18px; }
+body.mp-popup-body[data-mp-layout="glass-wave"] .mp-info { margin-bottom:10px; }
+body.mp-popup-body[data-mp-layout="glass-wave"] #mini-progress-container { height:19px; border-radius:7px; border:1px solid color-mix(in srgb,var(--mp-accent) 35%,transparent); background:repeating-linear-gradient(90deg,rgba(236,241,248,.24) 0 2px,transparent 2px 6px),rgba(255,255,255,.05); overflow:hidden; }
+body.mp-popup-body[data-mp-layout="glass-wave"] .mp-progress-bar { border-radius:5px; background:linear-gradient(90deg,color-mix(in srgb,var(--mp-accent) 35%,transparent),var(--mp-accent)); }
+body.mp-popup-body[data-mp-layout="glass-wave"] .mp-progress-bar:after { width:5px;height:100%;right:0;top:0;border:0;border-radius:2px;transform:none;background:#fff;box-shadow:0 0 10px var(--mp-accent); }
+body.mp-popup-body[data-mp-layout="glass-wave"] .mp-times { margin:0 1px 5px; }
+body.mp-popup-body[data-mp-layout="glass-wave"] .mp-controls { margin:0; }
+body.mp-popup-body[data-mp-layout="glass-wave"] .mp-volume { margin-top:3px; }
+body.mp-pip-body[data-mp-layout="glass-wave"] .mp-shell { gap:13px; padding:17px 20px; border-radius:23px; }
+body.mp-pip-body[data-mp-layout="glass-wave"] .mp-progress-stack { grid-template-rows:30px 8px; gap:4px; }
+body.mp-pip-body[data-mp-layout="glass-wave"] .mp-wave-progress { height:30px; }
+body.mp-pip-body[data-mp-layout="glass-wave"] .mp-wave-bars i { max-height:28px; }
+body.mp-pip-body[data-mp-layout="glass-wave"] .mp-progress-container { height:8px; }
+body.mp-pip-body[data-mp-layout="glass-wave"] .mp-controls { padding-top:4px; }
+
+/* 8 — Retro Deck: a tactile classic audio console with phosphor display. */
+body[data-mp-layout="retro-deck"] { --mp-accent:#a8d8a0 !important; --mp-muted:rgba(174,205,166,.78) !important; font-family:Consolas,"Courier New",monospace !important; }
+body[data-mp-layout="retro-deck"] .mp-shell { border:2px solid rgba(139,174,126,.58); border-radius:8px; background:linear-gradient(145deg,rgba(19,30,21,.97),rgba(7,13,9,.98)); box-shadow:inset 0 0 0 3px rgba(0,0,0,.22),inset 0 1px 0 rgba(198,231,177,.12),0 12px 35px rgba(0,0,0,.45); }
+body[data-mp-layout="retro-deck"] .mp-shell:before { height:3px; background:#a8d8a0; opacity:.52; }
+body[data-mp-layout="retro-deck"] .mp-brand strong, body[data-mp-layout="retro-deck"] .mp-kicker { color:#a8d8a0; letter-spacing:.18em; }
+body[data-mp-layout="retro-deck"] #mini-title, body[data-mp-layout="retro-deck"] .mp-time { font-family:Consolas,"Courier New",monospace; letter-spacing:.01em; }
+body[data-mp-layout="retro-deck"] .mp-cover-wrap { border-radius:5px; box-shadow:0 0 0 2px rgba(168,216,160,.2); }
+body[data-mp-layout="retro-deck"] #mini-cover { border-radius:3px; }
+body[data-mp-layout="retro-deck"] .mp-controls button, body[data-mp-layout="retro-deck"] .mp-icon-button, body[data-mp-layout="retro-deck"] .mp-speed-button { border:1px solid rgba(168,216,160,.4); border-radius:5px; background:rgba(168,216,160,.07); color:#c5e6bc; }
+body[data-mp-layout="retro-deck"] #mini-play { border:1px solid #a8d8a0; border-radius:6px; background:linear-gradient(180deg,#b3e0a9,#608e5e); color:#101710; box-shadow:0 0 12px rgba(168,216,160,.22); }
+body[data-mp-layout="retro-deck"] .mp-progress-container, body[data-mp-layout="retro-deck"] .mp-wave-bars { background-color:rgba(168,216,160,.16); }
+body.mp-popup-body[data-mp-layout="retro-deck"] .mp-shell { max-width:500px; }
+body.mp-popup-body[data-mp-layout="retro-deck"] .mp-cover-wrap { --mp-cover-diameter:82px;width:82px;height:82px;min-width:82px;min-height:82px;max-width:82px;max-height:82px;border-radius:5px; }
+body.mp-popup-body[data-mp-layout="retro-deck"] .mp-info { text-align:left; }
+body.mp-pip-body[data-mp-layout="retro-deck"] .mp-cover-wrap { border-radius:5px; }
+
+/* 9 — Glass Vertical: a narrow portrait player with stacked, easy-to-read controls. */
+body.mp-popup-body[data-mp-layout="glass-vertical"] { overflow-y:auto; }
+body.mp-popup-body[data-mp-layout="glass-vertical"] .mp-shell { display:flex; flex-direction:column; align-items:stretch; justify-content:center; max-width:330px; min-height:100%; gap:9px; padding:13px 18px; border-radius:25px; }
+body.mp-popup-body[data-mp-layout="glass-vertical"] .mp-topbar { margin:0; }
+body.mp-popup-body[data-mp-layout="glass-vertical"] .mp-cover-wrap { --mp-cover-diameter:clamp(92px,27vh,130px);width:var(--mp-cover-diameter);height:var(--mp-cover-diameter);min-width:var(--mp-cover-diameter);min-height:var(--mp-cover-diameter);max-width:var(--mp-cover-diameter);max-height:var(--mp-cover-diameter);margin:3px auto 1px;border-radius:20px; }
+body.mp-popup-body[data-mp-layout="glass-vertical"] #mini-cover { border-radius:18px; }
+body.mp-popup-body[data-mp-layout="glass-vertical"] .mp-info { margin:0; text-align:center; }
+body.mp-popup-body[data-mp-layout="glass-vertical"] #mini-progress-container { margin-top:4px; }
+body.mp-popup-body[data-mp-layout="glass-vertical"] .mp-times { margin:0; }
+body.mp-popup-body[data-mp-layout="glass-vertical"] .mp-controls { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:0; }
+body.mp-popup-body[data-mp-layout="glass-vertical"] .mp-controls button { justify-self:center; width:34px;height:34px; }
+body.mp-popup-body[data-mp-layout="glass-vertical"] #mini-play { width:45px;height:45px; }
+body.mp-popup-body[data-mp-layout="glass-vertical"] .mp-volume { width:100%; }
+body.mp-pip-body[data-mp-layout="glass-vertical"] .mp-shell { grid-template-columns:1fr; grid-template-rows:auto auto auto auto; justify-items:center; align-content:center; gap:9px; max-width:360px; margin:0 auto; padding:13px 18px; border-radius:25px; }
+body.mp-pip-body[data-mp-layout="glass-vertical"] .mp-header { display:block; position:relative; width:100%; }
+body.mp-pip-body[data-mp-layout="glass-vertical"] .mp-track-meta { grid-template-columns:1fr; justify-items:center; text-align:center; gap:7px; }
+body.mp-pip-body[data-mp-layout="glass-vertical"] .mp-cover-wrap { --mp-cover-diameter:clamp(92px,26vh,128px);width:var(--mp-cover-diameter);height:var(--mp-cover-diameter);min-width:var(--mp-cover-diameter);min-height:var(--mp-cover-diameter);max-width:var(--mp-cover-diameter);max-height:var(--mp-cover-diameter);border-radius:20px; }
+body.mp-pip-body[data-mp-layout="glass-vertical"] #mini-cover { border-radius:18px; }
+body.mp-pip-body[data-mp-layout="glass-vertical"] .mp-info { text-align:center; }
+body.mp-pip-body[data-mp-layout="glass-vertical"] .mp-header-actions { position:absolute;top:0;right:0; }
+body.mp-pip-body[data-mp-layout="glass-vertical"] .mp-timeline { grid-template-columns:auto minmax(40px,1fr) auto; width:100%; }
+body.mp-pip-body[data-mp-layout="glass-vertical"] .mp-controls { grid-template-columns:1fr; justify-items:center; gap:7px; }
+body.mp-pip-body[data-mp-layout="glass-vertical"] .mp-control-group.left, body.mp-pip-body[data-mp-layout="glass-vertical"] .mp-control-group.right { justify-content:center; }
+body.mp-pip-body[data-mp-layout="glass-vertical"] .mp-main-controls { gap:18px; }
+body.mp-pip-body[data-mp-layout="glass-vertical"] .mp-bottom { width:100%; }
+
+@media (max-width:560px) {
+  body.mp-popup-body[data-mp-layout="glass-horizon"] .mp-cover-wrap { --mp-cover-diameter:72px;width:72px;height:72px;min-width:72px;min-height:72px;max-width:72px;max-height:72px; }
+  body.mp-popup-body[data-mp-layout="glass-atelier"] .mp-cover-wrap { --mp-cover-diameter:86px;width:86px;height:86px;min-width:86px;min-height:86px;max-width:86px;max-height:86px; }
+  body.mp-popup-body[data-mp-layout="glass-dock"] .mp-shell { grid-template-columns:42px minmax(0,1fr); grid-template-areas:"top top" "cover info" "progress progress" "times times" "controls controls" "volume volume"; }
+  body.mp-popup-body[data-mp-layout="glass-dock"] .mp-controls { flex-direction:row; justify-content:space-between; }
+}
+@media (prefers-reduced-motion:reduce) { body[data-mp-layout] .mp-shell, body[data-mp-layout] .mp-cover-wrap, body[data-mp-layout] .mp-info, body[data-mp-layout] .mp-controls { transition:none!important; } }
+`;
+
+function syncMiniPlayerLayoutChoices() {
+  document.querySelectorAll('.mp-layout-choice').forEach(button => {
+    const selected = button.dataset.mpLayout === miniPlayerStyle.layout;
+    button.classList.toggle('is-selected', selected);
+    button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+  });
+}
+function applyMiniPlayerLayout(targetWindow = miniWin) {
+  if (!targetWindow || targetWindow.closed) return;
+  try {
+    const targetDoc = targetWindow.document;
+    if (!targetDoc || !targetDoc.body || !targetDoc.head) return;
+    const layout = MINI_PLAYER_LAYOUT_IDS.includes(miniPlayerStyle.layout) ? miniPlayerStyle.layout : 'floating-card';
+    targetDoc.body.dataset.mpLayout = layout;
+    let styleNode = targetDoc.getElementById('mp-layout-variants');
+    if (!styleNode) { styleNode = targetDoc.createElement('style'); styleNode.id = 'mp-layout-variants'; targetDoc.head.appendChild(styleNode); }
+    styleNode.textContent = MINI_PLAYER_LAYOUT_CSS;
+  } catch (error) { console.warn('No se pudo aplicar el diseño del mini reproductor:', error); }
+}
+document.querySelectorAll('.mp-layout-choice').forEach(button => {
+  button.addEventListener('click', () => {
+    const requestedLayout = button.dataset.mpLayout;
+    if (!MINI_PLAYER_LAYOUT_IDS.includes(requestedLayout)) return;
+    miniPlayerStyle.layout = requestedLayout;
+    saveMiniPlayerStyle();
+    syncMiniPlayerLayoutChoices();
+    applyMiniPlayerLayout();
+    playSFX('click');
+    showToast('Diseño del mini reproductor actualizado.', 'success');
+  });
+});
+syncMiniPlayerLayoutChoices();
+
 const MINI_BACKGROUND_DB_NAME = 'glasstrack-mini-backgrounds-b91';
 function openMiniBackgroundDb() {
   return new Promise((resolve, reject) => {
@@ -8319,6 +8542,7 @@ function applyMiniPlayerStyle() {
     if (miniPlayerStyle.bg === 'white') targetDoc.body.classList.add('mp-light-art');
     else if (miniPlayerStyle.bg === 'black' || miniPlayerStyle.bg === 'transparent') targetDoc.body.classList.remove('mp-light-art');
     else if (miniPlayerStyle.bg === 'cover' || miniPlayerStyle.bg === 'acrylic') updateMiniPlayerArtworkTheme(targetDoc);
+    applyMiniPlayerLayout(miniWin);
   } catch (_) {}
 }
 
@@ -13165,6 +13389,9 @@ function displayLyrics(text) {
     const originalLine = line || '';
     const p = document.createElement('p');
     p.className = 'lyrics-line';
+    // El índice visual apunta a la misma posición de song.lrcLines; no se alteran tiempos.
+    p.dataset.karaokeLineIndex = String(lineIndex);
+    p.dataset.lyricsLineIndex = String(lineIndex);
     p.textContent = originalLine;
     lyricsBody.appendChild(p);
 
@@ -14025,6 +14252,8 @@ const btnKaraokeFollow = document.getElementById('btn-karaoke-follow');
 const karaokeLyricsScrollBodies = [karaokeLyricsSimpleBody, karaokeLyricsCoverBody].filter(Boolean);
 karaokeLyricsScrollBodies.forEach(bindLyricsCuePlayback);
 if (cinemaLyricsBody) bindLyricsCuePlayback(cinemaLyricsBody);
+// B107.7.7: las letras normales también permiten saltar al inicio de cada verso.
+if (lyricsBody) bindLyricsCuePlayback(lyricsBody);
 // WeakMap caches reduce selector work during frequent audio timeupdate events.
 // Each cache is invalidated when renderKaraokeLyrics replaces the line DOM.
 const karaokeLineCache = new WeakMap();
@@ -14133,13 +14362,17 @@ function playLyricsCueFromDisplay(lineIndex, wordIndex = null) {
   const index = Number(lineIndex);
   const line = Array.isArray(song.lrcLines) ? song.lrcLines[index] : null;
   let targetTime = line?.time !== null && line?.time !== undefined && Number.isFinite(Number(line.time)) ? Number(line.time) : NaN;
+  let usedWordTime = false;
   if (wordIndex !== null && wordIndex !== undefined) {
     const storedWordTime = song.karaokeWords?.[String(index)]?.[Number(wordIndex)]?.time;
     const wordTime = storedWordTime !== null && storedWordTime !== undefined && Number.isFinite(Number(storedWordTime)) ? Number(storedWordTime) : NaN;
-    if (Number.isFinite(wordTime)) targetTime = wordTime;
+    if (Number.isFinite(wordTime)) {
+      targetTime = wordTime;
+      usedWordTime = true;
+    }
   }
   if (!Number.isFinite(targetTime)) {
-    showToast('Esta línea o palabra todavía no tiene un tiempo calibrado.', 'info', 2200);
+    showToast('Esta línea todavía no tiene un tiempo calibrado.', 'info', 2200);
     return;
   }
   if (!seekStudioAudioToLyricsTime(targetTime)) {
@@ -14147,25 +14380,60 @@ function playLyricsCueFromDisplay(lineIndex, wordIndex = null) {
     return;
   }
   if (activeAudio.paused) playSong();
-  showToast(wordIndex === null || wordIndex === undefined ? 'Reproduciendo desde el inicio de esta línea.' : 'Reproduciendo desde la palabra seleccionada.', 'info', 1800);
+  if (wordIndex !== null && wordIndex !== undefined && !usedWordTime) {
+    showToast('Esta palabra no tiene marca propia; se usó el inicio de la línea.', 'info', 1800);
+  }
 }
 function bindLyricsCuePlayback(container) {
   if (!container || container.dataset.b101CuePlayback === 'true') return;
   container.dataset.b101CuePlayback = 'true';
+
+  // El pequeño retardo permite que doble clic/selección de texto siga siendo nativo.
+  let pendingCueTimer = null;
   container.addEventListener('click', event => {
-    if (container.id === 'cinema-lyrics-body') {
-      const selection = window.getSelection?.();
-      if ((selection && !selection.isCollapsed) || event.detail > 1) return;
+    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+    if (!target || target.closest('button, a, input, textarea, select, [data-no-lyrics-seek]')) return;
+
+    const isNormalLyrics = container.id === 'lyrics-body';
+    const cinemaRoot = container.closest('#cinema-mode');
+    const karaokeRoot = container.closest('#karaoke-mode');
+    const isCinema = !!cinemaRoot?.classList.contains('active');
+    const isKaraoke = !!karaokeRoot?.classList.contains('active');
+    const lyricsPanelIsOpen = !!document.getElementById('lyrics-panel')?.classList.contains('active');
+
+    if (isNormalLyrics && !lyricsPanelIsOpen) return;
+    if (!isNormalLyrics && !isCinema && !isKaraoke) return;
+
+    const selection = window.getSelection?.();
+    if ((selection && !selection.isCollapsed) || event.detail > 1) {
+      if (pendingCueTimer) clearTimeout(pendingCueTimer);
+      pendingCueTimer = null;
+      return;
     }
-    if (!container.closest('#cinema-mode')?.classList.contains('active') && !container.closest('#karaoke-mode')?.classList.contains('active')) return;
-    const word = event.target?.closest?.('.karaoke-word[data-karaoke-word-index], .decorated-word[data-karaoke-word-index]');
-    const line = word?.closest?.('[data-karaoke-line-index], .karaoke-line') || event.target?.closest?.('[data-karaoke-line-index], .karaoke-line');
+
+    const line = target.closest('[data-karaoke-line-index], .lyrics-line');
     if (!line) return;
-    const resolvedLineIndex = Number(line.dataset.karaokeLineIndex);
-    const wordIndex = word ? Number(word.dataset.karaokeWordIndex) : null;
+    const resolvedLineIndex = Number(line.dataset.karaokeLineIndex ?? line.dataset.lyricsLineIndex);
     if (!Number.isInteger(resolvedLineIndex)) return;
-    if (word && !Number.isInteger(wordIndex)) return;
-    playLyricsCueFromDisplay(resolvedLineIndex, wordIndex);
+
+    if (pendingCueTimer) clearTimeout(pendingCueTimer);
+    pendingCueTimer = setTimeout(() => {
+      pendingCueTimer = null;
+      if (!container.isConnected) return;
+      const latestSelection = window.getSelection?.();
+      if (latestSelection && !latestSelection.isCollapsed) return;
+
+      // Letras normales y Modo Cine sin Karaoke: siempre saltan al verso.
+      // Solo Karaoke independiente o el interruptor explícito de Cine habilitan palabra.
+      const cinemaWordMode = isCinema && !!cinemaRoot?.classList.contains('cinema-karaoke-enabled');
+      const wordMode = isKaraoke || cinemaWordMode;
+      const word = wordMode
+        ? target.closest('.karaoke-word[data-karaoke-word-index], .decorated-word[data-karaoke-word-index]')
+        : null;
+      const wordIndex = word ? Number(word.dataset.karaokeWordIndex) : null;
+      if (word && !Number.isInteger(wordIndex)) return;
+      playLyricsCueFromDisplay(resolvedLineIndex, wordIndex);
+    }, 180);
   });
 }
 function renderKaraokeLyrics(text) {
@@ -17499,6 +17767,9 @@ function formatLrcTime(seconds) {
 function renderStudioList() {
   const list = document.getElementById('studio-line-list');
   const syncSummary = document.getElementById('studio-sync-summary');
+  // B107.7.3: la zona de importación se compacta en móvil cuando ya hay letra cargada.
+  const studioDropzoneState = document.getElementById('studio-dropzone');
+  if (studioDropzoneState) studioDropzoneState.classList.toggle('has-lyrics', studioLines.length > 0);
   if (!list) return;
   if (studioLines.length === 0) {
     list.innerHTML = '<li class="empty-msg">Importa un archivo o edita la letra normal primero.</li>';
@@ -17781,6 +18052,11 @@ if (btnLyricsStudio) {
     const calibrationHelpModal = document.getElementById('modal-calibrate-lyrics-help');
     if (calibrationHelpModal?.classList.contains('active')) closeModal(calibrationHelpModal);
     if (calibrationModal?.classList.contains('active')) closeModal(calibrationModal);
+    // B107.7.3: en el reproductor completo móvil, el Estudio debe quedar por
+    // encima del dock donde se aloja el panel Letras. En PC no se añade esta clase.
+    const mobileStudioContext = ['mobile-layout', 'mobile-mode', 'mobile-layout-active', 'mobile-mode-active']
+      .some(className => document.body.classList.contains(className));
+    document.body.classList.toggle('gt-mobile-lyrics-studio-open', mobileStudioContext);
     const song = songList[currentIndex];
     const studioCover = document.getElementById('studio-cover');
     const studioTitle = document.getElementById('studio-title');
@@ -17845,7 +18121,11 @@ if (btnCloseStudio) {
       await b77CommitCurrentTranslationDraft(false);
     }
     if (studioLyricsAutosaveTimer) { clearTimeout(studioLyricsAutosaveTimer); studioLyricsAutosaveTimer = null; saveStudioLyrics(); }
-    if (lyricsStudioEl) lyricsStudioEl.classList.remove('active');
+    if (lyricsStudioEl) {
+      lyricsStudioEl.classList.remove('active');
+      lyricsStudioEl.setAttribute('aria-hidden', 'true');
+    }
+    document.body.classList.remove('gt-mobile-lyrics-studio-open');
     applyAudioEngineSettings(); // restablece la velocidad real (la del Estudio era solo temporal)
   });
 }
@@ -29713,12 +29993,32 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
   const ambientMotionIntensity = $('input-ambient-motion-intensity');
   const ambientMotionIntensityValue = $('ambient-motion-intensity-value');
   const ambientMotionControls = $('ambient-mode-custom-controls');
+  const ambientSettingsTrigger = $('btn-ambient-settings');
+  const ambientSettingsModal = $('ambient-settings-modal');
+  const ambientSettingsClose = $('btn-ambient-settings-close');
+  const ambientSettingsDone = $('btn-ambient-settings-done');
+  const ambientSceneSelect = $('select-ambient-scene');
+  const ambientReactivityInput = $('input-ambient-reactivity');
+  const ambientReactivityValue = $('ambient-reactivity-value');
+  const ambientSoftnessInput = $('input-ambient-softness');
+  const ambientSoftnessValue = $('ambient-softness-value');
+  const ambientWaveformToggle = $('toggle-ambient-waveform');
+  const ambientLyricsToggle = $('toggle-ambient-lyrics');
+  const ambientPerformanceToggle = $('toggle-ambient-performance');
   if (!ambientRoot) return;
 
   const AMBIENT_MOTION_KEY = 'glasstrack_ambient_motion_v1';
   const AMBIENT_MOTION_INTENSITY_KEY = 'glasstrack_ambient_motion_intensity_v1';
+  const AMBIENT_SCENE_KEY = 'glasstrack_ambient_scene_v1';
+  const AMBIENT_REACTIVITY_KEY = 'glasstrack_ambient_reactivity_v1';
+  const AMBIENT_SOFTNESS_KEY = 'glasstrack_ambient_softness_v1';
+  const AMBIENT_WAVEFORM_KEY = 'glasstrack_ambient_waveform_v1';
+  const AMBIENT_LYRICS_KEY = 'glasstrack_ambient_lyrics_v1';
+  const AMBIENT_PERFORMANCE_KEY = 'glasstrack_ambient_performance_v1';
   const SMART_SURFACE_KEY = 'glasstrack_window_surface_smart_v1';
   let ambientOpen = false;
+  let ambientSettingsOpen = false;
+  let ambientReactionMultiplier = 1;
   let ambientRaf = 0;
   let lastAmbientTrack = null;
   let lastAmbientLines = [];
@@ -29942,10 +30242,11 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
   function drawAmbientWave(timestamp) {
     if (!ambientOpen || !ambientCanvas) { ambientRaf = 0; return; }
     ambientRaf = requestAnimationFrame(drawAmbientWave);
-    if (timestamp - ambientLastFrame < 40) return; // Máximo aproximado de 25 FPS para móviles.
+    const lightMode = !!ambientPerformanceToggle?.checked;
+    if (timestamp - ambientLastFrame < (lightMode ? 84 : 40)) return; // Perfil ligero: aprox. 12 FPS; normal: hasta 25 FPS.
     ambientLastFrame = timestamp;
     const rect = ambientCanvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, lightMode ? 1 : 1.5);
     const w = Math.max(1, Math.floor(rect.width * dpr));
     const h = Math.max(1, Math.floor(rect.height * dpr));
     if (ambientCanvas.width !== w || ambientCanvas.height !== h) { ambientCanvas.width = w; ambientCanvas.height = h; }
@@ -29965,7 +30266,7 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
         frequency = ambientFrequencyBuffer;
       }
     } catch (_) { frequency = null; }
-    const count = 36;
+    const count = lightMode ? 24 : 36;
     const gap = Math.max(2*dpr, w*0.004);
     const barWidth = Math.max(2*dpr, (w-gap*(count-1))/count);
     const centerY = h*0.53;
@@ -29974,6 +30275,7 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
       let energy;
       if (frequency?.length) energy = frequency[Math.floor(i/count * frequency.length)] / 255;
       else energy = audio && !audio.paused ? (0.11 + (Math.sin(timestamp*0.0023 + i*0.55)+1)*0.06) : 0.035;
+      energy = Math.max(0, Math.min(1, energy * ambientReactionMultiplier));
       const taper = Math.sin(Math.PI * (i+0.5)/count) * 0.72 + 0.28;
       const barH = Math.max(2*dpr, (h*0.32*energy*taper) + 2*dpr);
       const x = i*(barWidth+gap);
@@ -30023,6 +30325,105 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
     } catch (_) {}
     applyAmbientMotionSettings(false);
   })();
+
+  const AMBIENT_SCENES = {
+    auto: { primary: 'var(--ambient-accent, #8b7dff)', secondary: 'var(--ambient-accent-secondary, #42c9bd)' },
+    refuge: { primary: '#e8a873', secondary: '#bf786b' },
+    universe: { primary: '#958cff', secondary: '#4f9fd0' },
+    nature: { primary: '#87bd91', secondary: '#399d8d' },
+    sunset: { primary: '#f49a70', secondary: '#c96f9d' }
+  };
+  const clampAmbientPercent = value => Math.max(0, Math.min(100, Number.isFinite(Number(value)) ? Number(value) : 55));
+  function applyAmbientSceneSettings(persist = false) {
+    const scene = Object.prototype.hasOwnProperty.call(AMBIENT_SCENES, ambientSceneSelect?.value) ? ambientSceneSelect.value : 'auto';
+    const palette = AMBIENT_SCENES[scene];
+    ambientRoot.dataset.ambientScene = scene;
+    ambientRoot.style.setProperty('--ambient-scene-glow', palette.primary);
+    ambientRoot.style.setProperty('--ambient-scene-secondary', palette.secondary);
+    if (ambientSceneSelect) ambientSceneSelect.value = scene;
+    if (persist) { try { localStorage.setItem(AMBIENT_SCENE_KEY, scene); } catch (_) {} }
+  }
+  function applyAmbientReactivity(persist = false) {
+    const value = clampAmbientPercent(ambientReactivityInput?.value ?? 55);
+    ambientReactionMultiplier = 0.45 + (value / 100) * 1.25;
+    if (ambientReactivityInput) ambientReactivityInput.value = String(value);
+    if (ambientReactivityValue) ambientReactivityValue.textContent = `${Math.round(value)}%`;
+    ambientRoot.style.setProperty('--ambient-reactivity', ambientReactionMultiplier.toFixed(2));
+    if (persist) { try { localStorage.setItem(AMBIENT_REACTIVITY_KEY, String(value)); } catch (_) {} }
+  }
+  function applyAmbientSoftness(persist = false) {
+    const value = clampAmbientPercent(ambientSoftnessInput?.value ?? 55);
+    const blur = 18 + value * 0.42;
+    if (ambientSoftnessInput) ambientSoftnessInput.value = String(value);
+    if (ambientSoftnessValue) ambientSoftnessValue.textContent = `${Math.round(value)}%`;
+    ambientRoot.style.setProperty('--ambient-scene-blur', `${blur.toFixed(1)}px`);
+    if (persist) { try { localStorage.setItem(AMBIENT_SOFTNESS_KEY, String(value)); } catch (_) {} }
+  }
+  function applyAmbientDisplaySettings(persist = false) {
+    const showWaveform = ambientWaveformToggle ? ambientWaveformToggle.checked : true;
+    const showLyrics = ambientLyricsToggle ? ambientLyricsToggle.checked : true;
+    const performanceLite = !!ambientPerformanceToggle?.checked;
+    ambientRoot.classList.toggle('ambient-hide-waveform', !showWaveform);
+    ambientRoot.classList.toggle('ambient-hide-lyrics', !showLyrics);
+    ambientRoot.classList.toggle('ambient-performance-lite', performanceLite);
+    if (persist) {
+      try {
+        localStorage.setItem(AMBIENT_WAVEFORM_KEY, String(showWaveform));
+        localStorage.setItem(AMBIENT_LYRICS_KEY, String(showLyrics));
+        localStorage.setItem(AMBIENT_PERFORMANCE_KEY, String(performanceLite));
+      } catch (_) {}
+    }
+  }
+  function restoreAmbientExperienceSettings() {
+    try {
+      if (ambientSceneSelect) ambientSceneSelect.value = localStorage.getItem(AMBIENT_SCENE_KEY) || 'auto';
+      if (ambientReactivityInput) ambientReactivityInput.value = String(clampAmbientPercent(localStorage.getItem(AMBIENT_REACTIVITY_KEY) ?? 55));
+      if (ambientSoftnessInput) ambientSoftnessInput.value = String(clampAmbientPercent(localStorage.getItem(AMBIENT_SOFTNESS_KEY) ?? 55));
+      if (ambientWaveformToggle) ambientWaveformToggle.checked = localStorage.getItem(AMBIENT_WAVEFORM_KEY) !== 'false';
+      if (ambientLyricsToggle) ambientLyricsToggle.checked = localStorage.getItem(AMBIENT_LYRICS_KEY) !== 'false';
+      if (ambientPerformanceToggle) ambientPerformanceToggle.checked = localStorage.getItem(AMBIENT_PERFORMANCE_KEY) === 'true';
+    } catch (_) {}
+    applyAmbientSceneSettings(false);
+    applyAmbientReactivity(false);
+    applyAmbientSoftness(false);
+    applyAmbientDisplaySettings(false);
+  }
+  function openAmbientSettings(event) {
+    event?.preventDefault?.();
+    event?.stopPropagation?.();
+    event?.stopImmediatePropagation?.();
+    if (!ambientSettingsModal || ambientSettingsOpen) return;
+    $('top-experiences-menu')?.classList.add('hidden');
+    $('btn-top-experiences')?.setAttribute('aria-expanded', 'false');
+    $('btn-pc-secondary-menu')?.setAttribute('aria-expanded', 'false');
+    ambientSettingsOpen = true;
+    ambientSettingsTrigger?.setAttribute('aria-expanded', 'true');
+    ambientSettingsModal.classList.add('is-open');
+    ambientSettingsModal.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('ambient-settings-open');
+    requestAnimationFrame(() => ambientSettingsClose?.focus({ preventScroll: true }));
+  }
+  function closeAmbientSettings() {
+    if (!ambientSettingsModal || !ambientSettingsOpen) return;
+    ambientSettingsOpen = false;
+    ambientSettingsModal.classList.remove('is-open');
+    ambientSettingsModal.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('ambient-settings-open');
+    ambientSettingsTrigger?.setAttribute('aria-expanded', 'false');
+    const focusReturn = [$('btn-top-experiences'), $('btn-pc-secondary-menu')].find(node => node && node.getClientRects().length);
+    focusReturn?.focus({ preventScroll: true });
+  }
+  restoreAmbientExperienceSettings();
+  ambientSceneSelect?.addEventListener('change', () => applyAmbientSceneSettings(true));
+  ambientReactivityInput?.addEventListener('input', () => applyAmbientReactivity(true));
+  ambientSoftnessInput?.addEventListener('input', () => applyAmbientSoftness(true));
+  [ambientWaveformToggle, ambientLyricsToggle, ambientPerformanceToggle].forEach(control => control?.addEventListener('change', () => applyAmbientDisplaySettings(true)));
+  ambientSettingsTrigger?.addEventListener('click', openAmbientSettings);
+  ambientSettingsClose?.addEventListener('click', closeAmbientSettings);
+  ambientSettingsDone?.addEventListener('click', closeAmbientSettings);
+  ambientSettingsModal?.addEventListener('click', event => {
+    if (event.target === ambientSettingsModal || event.target?.dataset?.ambientSettingsDismiss === 'true') closeAmbientSettings();
+  });
   ambientMotionSelect?.addEventListener('change', () => applyAmbientMotionSettings(true));
   ambientMotionIntensity?.addEventListener('input', () => applyAmbientMotionSettings(true));
   window.addEventListener('glasstrack:reset-animation-preferences', () => {
@@ -30031,23 +30432,32 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
     applyAmbientMotionSettings(true);
   });
 
-  function openAmbientMode() {
-    // Ambiente adaptativo es una experiencia independiente: no requiere un interruptor duplicado.
+  function openAmbientMode(event) {
+    event?.preventDefault?.();
+    event?.stopPropagation?.();
+    event?.stopImmediatePropagation?.();
+    if (ambientOpen) return;
+    // Ambiente adaptativo es una experiencia independiente y usa el motor musical existente.
+    closeAmbientSettings();
     ambientOpen = true;
+    ambientMenuItem?.setAttribute('aria-expanded', 'true');
     ambientRoot.classList.add('is-open');
-    ambientRoot.setAttribute('aria-hidden','false');
+    ambientRoot.setAttribute('aria-hidden', 'false');
     document.body.classList.add('ambient-mode-open');
     syncAmbientTrack(currentTrack());
     if (!ambientRaf) ambientRaf = requestAnimationFrame(drawAmbientWave);
     $('top-experiences-menu')?.classList.add('hidden');
-    $('btn-top-experiences')?.setAttribute('aria-expanded','false');
-    ambientRoot.focus({ preventScroll: true });
+    $('btn-top-experiences')?.setAttribute('aria-expanded', 'false');
+    $('btn-pc-secondary-menu')?.setAttribute('aria-expanded', 'false');
+    requestAnimationFrame(() => ambientRoot.focus({ preventScroll: true }));
   }
 
   function closeAmbientMode() {
+    if (!ambientOpen) return;
     ambientOpen = false;
+    ambientMenuItem?.setAttribute('aria-expanded', 'false');
     ambientRoot.classList.remove('is-open');
-    ambientRoot.setAttribute('aria-hidden','true');
+    ambientRoot.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('ambient-mode-open');
     if (ambientRaf) cancelAnimationFrame(ambientRaf);
     ambientRaf = 0;
@@ -30055,11 +30465,20 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
 
   if (ambientMenuItem) {
     ambientMenuItem.removeAttribute('aria-pressed');
-    ambientMenuItem.addEventListener('click', openAmbientMode);
+    ambientMenuItem.addEventListener('click', openAmbientMode, true);
+    ambientMenuItem.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      openAmbientMode(event);
+    });
   }
   if (btnCloseAmbient) btnCloseAmbient.addEventListener('click', closeAmbientMode);
   ambientRoot.addEventListener('click', event => { if (event.target === ambientRoot) closeAmbientMode(); });
-  window.addEventListener('keydown', event => { if (event.key === 'Escape' && ambientOpen) closeAmbientMode(); });
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    if (ambientSettingsOpen) { event.preventDefault(); closeAmbientSettings(); return; }
+    if (ambientOpen) closeAmbientMode();
+  });
   if (ambientPlay) ambientPlay.addEventListener('click', () => { if (playBtn) playBtn.click(); });
   $('btn-ambient-prev')?.addEventListener('click', () => navigatePlayableTrack(-1, { shouldPlay: true, notifyIfEmpty: true }));
   $('btn-ambient-next')?.addEventListener('click', () => navigatePlayableTrack(1, { shouldPlay: true, notifyIfEmpty: true }));
@@ -31960,7 +32379,26 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
   function readRmsFromAnalyser(analyser, buffer) {
     if (!analyser) return null;
     try {
-      if (!buffer || buffer.length !== analyser.fftSize) buffer = new Uint8Array(analyser.fftSize);
+      // Float32 conserva la resolución de señales muy bajas. El formato byte
+      // redondea muchos valores pequeños a 128 y puede confundir volumen bajo
+      // con silencio real.
+      if (typeof analyser.getFloatTimeDomainData === 'function') {
+        if (!(buffer instanceof Float32Array) || buffer.length !== analyser.fftSize) {
+          buffer = new Float32Array(analyser.fftSize);
+        }
+        analyser.getFloatTimeDomainData(buffer);
+        let sum = 0;
+        for (let i = 0; i < buffer.length; i++) {
+          const sample = Number(buffer[i]) || 0;
+          sum += sample * sample;
+        }
+        return Math.sqrt(sum / Math.max(1, buffer.length));
+      }
+
+      // Compatibilidad para navegadores antiguos sin getFloatTimeDomainData.
+      if (!(buffer instanceof Uint8Array) || buffer.length !== analyser.fftSize) {
+        buffer = new Uint8Array(analyser.fftSize);
+      }
       analyser.getByteTimeDomainData(buffer);
       let sum = 0;
       for (let i = 0; i < buffer.length; i++) {
@@ -31969,6 +32407,15 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
       }
       return Math.sqrt(sum / Math.max(1, buffer.length));
     } catch (_) { return null; }
+  }
+
+  function getSilenceDetectionVolume(audio) {
+    if (!audio || audio.muted) return 0;
+    const masterVolume = volumeSlider ? Number(volumeSlider.value) : Number(audio.volume);
+    const elementVolume = Number(audio.volume);
+    if (!Number.isFinite(masterVolume) || masterVolume <= 0.0001) return 0;
+    if (!Number.isFinite(elementVolume) || elementVolume <= 0.0001) return 0;
+    return Math.max(0.0001, Math.min(1, elementVolume));
   }
 
   function persistSilenceSettings() {
@@ -32005,6 +32452,10 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
     control.addEventListener('input', () => { updateSilenceControlLabels(); persistSilenceSettings(); });
     control.addEventListener('change', () => { updateSilenceControlLabels(); persistSilenceSettings(); silenceStartedAt = 0; silenceSkipTriggered = false; });
   });
+  if (volumeSlider) {
+    volumeSlider.addEventListener('input', () => { silenceStartedAt = 0; });
+    volumeSlider.addEventListener('change', () => { silenceStartedAt = 0; });
+  }
 
   function handleAutomaticTransition(audio, kind) {
     if (!audio || audio !== activeAudio || audio.paused || audio.ended || externalMixerActive) return false;
@@ -32056,7 +32507,8 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
     }
 
     // Detector conservador: solo analiza el tramo final, no los silencios musicales internos.
-    if (!silenceToggle?.checked || silenceSkipTriggered) {
+    // También se suspende durante fundidos de transición y cuando el volumen está en cero.
+    if (!silenceToggle?.checked || silenceSkipTriggered || transitionTriggered) {
       silenceStartedAt = 0;
       return;
     }
@@ -32065,10 +32517,26 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
       silenceStartedAt = 0;
       return;
     }
+    const detectionVolume = getSilenceDetectionVolume(audio);
+    if (detectionVolume <= 0) {
+      // Con volumen cero no se debe interpretar la salida inaudible como silencio
+      // de la canción ni avanzar automáticamente a otra pista.
+      silenceStartedAt = 0;
+      return;
+    }
     const analyser = audio === audio1 ? normalizationAnalyser1 : normalizationAnalyser2;
     let buffer = audio === audio1 ? silenceSampleBuffer1 : silenceSampleBuffer2;
-    const rms = readRmsFromAnalyser(analyser, buffer);
+    if (analyser) {
+      const BufferType = typeof analyser.getFloatTimeDomainData === 'function' ? Float32Array : Uint8Array;
+      if (!(buffer instanceof BufferType) || buffer.length !== analyser.fftSize) buffer = new BufferType(analyser.fftSize);
+    }
+    const measuredRms = readRmsFromAnalyser(analyser, buffer);
     if (audio === audio1) silenceSampleBuffer1 = buffer; else silenceSampleBuffer2 = buffer;
+    // Referencia a volumen unitario: bajar el deslizador no reduce artificialmente
+    // la señal que se compara con el umbral de silencio.
+    const rms = Number.isFinite(measuredRms)
+      ? Math.min(1, measuredRms / detectionVolume)
+      : null;
     const thresholdDb = Number(silenceThreshold?.value) || -48;
     const thresholdRms = Math.pow(10, thresholdDb / 20);
     if (Number.isFinite(rms) && rms <= thresholdRms) {

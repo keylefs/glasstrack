@@ -12,7 +12,7 @@
     <!-- Icono (favicon) para la pestaña -->
     <link rel="icon" type="image/png" href="img/favicon.png">
 
-    <link rel="stylesheet" href="styles.css?v=b1077-bugfix-1-20261215">
+    <link rel="stylesheet" href="styles.css?v=b1077-2-layer-indicators-20261218">
     <!-- Fuentes de Google Fonts actualizadas -->
     <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&family=Cinzel:wght@400;500;600;700&family=Fira+Code:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Lato:wght@400;700&family=Nunito:wght@400;600;700&family=Raleway:wght@400;600;700&family=Rubik:wght@400;500;700&family=Bebas+Neue&family=Playfair+Display:wght@400;600;700&family=Press+Start+2P&family=Montserrat:wght@400;500;600;700&family=Orbitron:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Pacifico&family=Permanent+Marker&family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js"></script>
@@ -143,13 +143,18 @@
           <small>Reproductor estilo edit: portada, fondo, HUD y visualizador</small>
         </span>
       </button>
-      <button id="top-mode-ambient" class="top-experience-item ambient-mode-menu-item" type="button" role="menuitem" aria-label="Abrir Ambiente musical adaptativo">
-        <span class="top-experience-icon" aria-hidden="true">♫</span>
-        <span class="top-experience-copy">
-          <strong>Ambiente musical adaptativo</strong>
-          <small>Carátula difuminada, colores, ondas y letras</small>
-        </span>
-      </button>
+      <div class="top-experience-row ambient-mode-menu-row" role="none">
+        <button id="top-mode-ambient" class="top-experience-item ambient-mode-menu-item" type="button" role="menuitem" aria-label="Abrir Ambiente musical adaptativo" aria-haspopup="dialog" aria-controls="ambient-mode" aria-expanded="false">
+          <span class="top-experience-icon" aria-hidden="true">♫</span>
+          <span class="top-experience-copy">
+            <strong>Ambiente musical adaptativo</strong>
+            <small>Un espacio visual que acompaña tu música</small>
+          </span>
+        </button>
+        <button id="btn-ambient-settings" class="ambient-settings-trigger" type="button" aria-label="Personalizar Ambiente musical adaptativo" title="Personalizar ambiente" aria-haspopup="dialog" aria-controls="ambient-settings-modal" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.1.9-1.1 1.9-1.4-.5a7.8 7.8 0 0 1-1.5.9l-.2 1.5h-2.2l-.3-1.5a7.8 7.8 0 0 1-1.5-.9l-1.4.5-1.1-1.9 1.1-.9a7.8 7.8 0 0 1 0-1.8l-1.1-.9 1.1-1.9 1.4.5a7.8 7.8 0 0 1 1.5-.9l.3-1.5h2.2l.2 1.5a7.8 7.8 0 0 1 1.5.9l1.4-.5 1.1 1.9-1.1.9a7.8 7.8 0 0 1 0 1.8Z" transform="translate(-1.2 -1.1) scale(1.06)"/></svg>
+        </button>
+      </div>
       <button id="top-mode-jk" class="top-experience-item top-experience-item-locked" type="button" role="menuitem" aria-disabled="true" disabled title="Modo JK bloqueado">
         <span class="top-experience-icon" aria-hidden="true">🔒</span>
         <span class="top-experience-copy">
@@ -1577,32 +1582,12 @@
             </div>
 
             <div class="b31-section-label">Experiencias musicales</div>
-            <div class="b31-section-label">Personalizar Ambiente musical adaptativo</div>
+            <div class="b31-section-label">Ambiente musical adaptativo</div>
             <div class="setting-item vertical ambient-mode-setting">
               <div class="setting-info">
-                <span class="setting-title">Experiencia independiente</span>
-                <span class="setting-desc">Abre Ambiente musical adaptativo directamente desde Modos y Experiencias. Estos controles solo personalizan su fondo y movimiento; no activan ni bloquean la experiencia, y no modifican Modo Cine ni Karaoke.</span>
+                <span class="setting-title">Personalización del ambiente</span>
+                <span class="setting-desc">Abre Modos y Experiencias y pulsa la tuerca junto a Ambiente musical adaptativo para cambiar el escenario, la respuesta musical, el movimiento y los elementos visibles. Los cambios se aplican al instante y no modifican Modo Estilo, Modo Cine ni Karaoke.</span>
               </div>
-            </div>
-            <div class="ambient-mode-custom-controls" id="ambient-mode-custom-controls">
-              <label class="b31-control-row">
-                <span>Animación del ambiente</span>
-                <select id="select-ambient-motion" class="custom-select" aria-label="Animación de Ambiente musical adaptativo">
-                  <option value="none">Estática</option>
-                  <option value="rotate">Rotación suave</option>
-                  <option value="breathe">Respiración</option>
-                  <option value="pulse">Pulso de iluminación</option>
-                  <option value="drift" selected>Desplazamiento ambiental</option>
-                </select>
-              </label>
-              <label class="b31-control-row ambient-motion-intensity-row">
-                <span>Intensidad del movimiento</span>
-                <div class="range-with-value b31-range">
-                  <input type="range" id="input-ambient-motion-intensity" min="0" max="100" step="5" value="35" aria-label="Intensidad de animación del ambiente">
-                  <span id="ambient-motion-intensity-value" class="setting-value-badge">35%</span>
-                </div>
-              </label>
-              <p class="setting-desc-small">Estos movimientos afectan solo al Ambiente musical adaptativo. En “Estática”, el fondo no gira ni pulsa. Usa una intensidad baja para priorizar el rendimiento del teléfono.</p>
             </div>
 
             <!-- B31.3 DISEÑO DEL REPRODUCTOR -->
@@ -2702,6 +2687,23 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg> Volver
           </button>
           <div class="sub-content">
+            <div class="setting-item vertical mp-layout-heading">
+              <div class="setting-info">
+                <span class="setting-title">Diseño de ventana</span>
+                <span class="setting-desc">Elige la distribución de tu mini reproductor flotante de PC. Cada diseño organiza los controles de una manera diferente.</span>
+              </div>
+            </div>
+            <div class="mp-layout-options" id="mp-layout-options" role="group" aria-label="Diseños del mini reproductor">
+              <button class="mp-layout-choice" type="button" data-mp-layout="glass-bar" aria-pressed="false"><span class="mp-layout-preview mp-preview-bar" aria-hidden="true"><i></i><b></b><em></em></span><span class="mp-layout-choice-name">Glass Bar</span><span class="mp-layout-choice-desc">Barra horizontal</span></button>
+              <button class="mp-layout-choice is-selected" type="button" data-mp-layout="floating-card" aria-pressed="true"><span class="mp-layout-preview mp-preview-card" aria-hidden="true"><i></i><b></b><em></em></span><span class="mp-layout-choice-name">Floating Card</span><span class="mp-layout-choice-desc">Tarjeta centrada</span></button>
+              <button class="mp-layout-choice" type="button" data-mp-layout="glass-dock" aria-pressed="false"><span class="mp-layout-preview mp-preview-dock" aria-hidden="true"><i></i><b></b><em></em></span><span class="mp-layout-choice-name">Glass Dock</span><span class="mp-layout-choice-desc">Compacto y ordenado</span></button>
+              <button class="mp-layout-choice" type="button" data-mp-layout="glass-horizon" aria-pressed="false"><span class="mp-layout-preview mp-preview-horizon" aria-hidden="true"><i></i><b></b><em></em></span><span class="mp-layout-choice-name">Glass Horizon</span><span class="mp-layout-choice-desc">Panorámico</span></button>
+              <button class="mp-layout-choice" type="button" data-mp-layout="glass-atelier" aria-pressed="false"><span class="mp-layout-preview mp-preview-atelier" aria-hidden="true"><i></i><b></b><em></em></span><span class="mp-layout-choice-name">Glass Atelier</span><span class="mp-layout-choice-desc">Editorial asimétrico</span></button>
+              <button class="mp-layout-choice" type="button" data-mp-layout="glass-orbit" aria-pressed="false"><span class="mp-layout-preview mp-preview-orbit" aria-hidden="true"><i></i><b></b><em></em></span><span class="mp-layout-choice-name">Glass Orbit</span><span class="mp-layout-choice-desc">Carátula circular</span></button>
+              <button class="mp-layout-choice" type="button" data-mp-layout="glass-wave" aria-pressed="false"><span class="mp-layout-preview mp-preview-wave" aria-hidden="true"><i></i><b></b><em></em></span><span class="mp-layout-choice-name">Glass Wave</span><span class="mp-layout-choice-desc">Progreso visual</span></button>
+              <button class="mp-layout-choice" type="button" data-mp-layout="retro-deck" aria-pressed="false"><span class="mp-layout-preview mp-preview-retro" aria-hidden="true"><i></i><b></b><em></em></span><span class="mp-layout-choice-name">Retro Deck</span><span class="mp-layout-choice-desc">Consola clásica</span></button>
+              <button class="mp-layout-choice" type="button" data-mp-layout="glass-vertical" aria-pressed="false"><span class="mp-layout-preview mp-preview-vertical" aria-hidden="true"><i></i><b></b><em></em></span><span class="mp-layout-choice-name">Glass Vertical</span><span class="mp-layout-choice-desc">Ventana vertical</span></button>
+            </div>
             <div class="setting-item">
               <div class="setting-info"><span class="setting-title">Fondo</span></div>
             </div>
@@ -2842,7 +2844,7 @@
             <div class="setting-item">
               <div class="setting-info">
                 <span class="setting-title">Saltar silencio prolongado al final</span>
-                <span class="setting-desc">Detecta un tramo de silencio sostenido cerca del final de la pista y avanza a la siguiente. No salta pausas ni partes silenciosas del medio de la canción.</span>
+                <span class="setting-desc">Detecta un tramo de silencio real cerca del final y avanza a la siguiente. La medición no depende del volumen elegido; si el volumen está en 0 %, el salto automático queda suspendido. No salta pausas ni partes silenciosas del medio de la canción.</span>
               </div>
               <label class="switch"><input type="checkbox" id="toggle-silence-skip"><span class="slider"></span></label>
             </div>
@@ -3436,6 +3438,77 @@
         <p id="ambient-mode-status" class="ambient-mode-status">Experiencia independiente · animación ambiental configurable</p>
       </section>
     </main>
+  </section>
+
+  <!-- PANEL DE PERSONALIZACIÓN · AMBIENTE MUSICAL ADAPTATIVO -->
+  <section id="ambient-settings-modal" class="ambient-settings-overlay" role="dialog" aria-modal="true" aria-label="Personalizar Ambiente musical adaptativo" aria-hidden="true" tabindex="-1">
+    <div class="ambient-settings-backdrop" data-ambient-settings-dismiss="true"></div>
+    <div class="ambient-settings-panel" role="document">
+      <header class="ambient-settings-header">
+        <div class="ambient-settings-heading">
+          <span class="ambient-settings-kicker">GLASSTRACK · PERSONALIZACIÓN</span>
+          <h2>Tu ambiente musical</h2>
+          <p>Adapta el espacio visual a tu forma de escuchar. Los cambios se aplican al instante.</p>
+        </div>
+        <button id="btn-ambient-settings-close" class="icon-btn ambient-settings-close" type="button" aria-label="Cerrar personalización" title="Cerrar">×</button>
+      </header>
+
+      <div class="ambient-settings-content">
+        <section class="ambient-settings-section">
+          <div class="ambient-settings-section-title"><span>01</span><div><strong>Escenario</strong><small>Elige el tono del ambiente</small></div></div>
+          <label class="ambient-settings-field"><span>Ambiente visual</span>
+            <select id="select-ambient-scene" class="custom-select" aria-label="Escenario del ambiente">
+              <option value="auto">Colores de la carátula</option>
+              <option value="refuge">Refugio cálido</option>
+              <option value="universe">Universo</option>
+              <option value="nature">Naturaleza</option>
+              <option value="sunset">Atardecer</option>
+            </select>
+          </label>
+          <label class="ambient-settings-field"><span>Respuesta a la música <output id="ambient-reactivity-value">55%</output></span>
+            <input id="input-ambient-reactivity" type="range" min="0" max="100" step="5" value="55" aria-label="Intensidad de respuesta musical">
+          </label>
+          <label class="ambient-settings-field"><span>Suavidad del fondo <output id="ambient-softness-value">55%</output></span>
+            <input id="input-ambient-softness" type="range" min="0" max="100" step="5" value="55" aria-label="Suavidad y desenfoque del fondo">
+          </label>
+        </section>
+
+        <section class="ambient-settings-section">
+          <div class="ambient-settings-section-title"><span>02</span><div><strong>Movimiento ambiental</strong><small>Controla cómo respira el escenario</small></div></div>
+          <div class="ambient-mode-custom-controls" id="ambient-mode-custom-controls">
+            <label class="b31-control-row">
+              <span>Animación del ambiente</span>
+              <select id="select-ambient-motion" class="custom-select" aria-label="Animación de Ambiente musical adaptativo">
+                <option value="none">Estática</option>
+                <option value="rotate">Rotación suave</option>
+                <option value="breathe">Respiración</option>
+                <option value="pulse">Pulso de iluminación</option>
+                <option value="drift" selected>Desplazamiento ambiental</option>
+              </select>
+            </label>
+            <label class="b31-control-row ambient-motion-intensity-row">
+              <span>Intensidad del movimiento</span>
+              <div class="range-with-value b31-range">
+                <input type="range" id="input-ambient-motion-intensity" min="0" max="100" step="5" value="35" aria-label="Intensidad de animación del ambiente">
+                <span id="ambient-motion-intensity-value" class="setting-value-badge">35%</span>
+              </div>
+            </label>
+            <p class="setting-desc-small">En “Estática”, el fondo no gira ni pulsa. Una intensidad baja ofrece una experiencia más tranquila y ayuda a priorizar el rendimiento del teléfono.</p>
+          </div>
+        </section>
+
+        <section class="ambient-settings-section">
+          <div class="ambient-settings-section-title"><span>03</span><div><strong>Elementos visibles</strong><small>Deja solo lo que quieres ver</small></div></div>
+          <label class="ambient-settings-toggle"><span><strong>Visualizador de audio</strong><small>Ondas que reaccionan a la música</small></span><input id="toggle-ambient-waveform" type="checkbox" checked></label>
+          <label class="ambient-settings-toggle"><span><strong>Letras sincronizadas</strong><small>Muestra la línea actual y la siguiente</small></span><input id="toggle-ambient-lyrics" type="checkbox" checked></label>
+          <label class="ambient-settings-toggle"><span><strong>Modo ligero</strong><small>Reduce la frecuencia de animación y el detalle visual</small></span><input id="toggle-ambient-performance" type="checkbox"></label>
+        </section>
+      </div>
+      <footer class="ambient-settings-footer">
+        <span>Las preferencias se guardan en este dispositivo.</span>
+        <button id="btn-ambient-settings-done" type="button">Listo</button>
+      </footer>
+    </div>
   </section>
 
   <!-- MODO KARAOKE INDEPENDIENTE: no reutiliza el contenedor del Modo Cine -->
@@ -4284,7 +4357,7 @@
             <img id="app-info-rhythm-icon" class="app-info-rhythm-icon" src="img/favicon.png" alt="" aria-hidden="true" decoding="async">
             <h2>Glasstrack</h2>
           </div>
-          <p class="app-info-meta" id="app-info-version-label">Versión B107.7 · Correcciones de capas y experiencia móvil</p>
+          <p class="app-info-meta" id="app-info-version-label">Versión B107.7.8 · Corrección visual de Aleatorio en Modo Cine de PC</p>
           <p class="app-info-meta">Creado y desarrollado por <b>Keylefs RT</b></p>
         </div>
 
@@ -4299,32 +4372,28 @@
 
         
                 <div class="app-info-section" id="app-info-version-current">
-          <h4>Esta actualización · B107.7 · Correcciones de capas y experiencia móvil</h4>
+          <h4>Esta actualización · B107.7.8 · Corrección de Aleatorio en Modo Cine</h4>
           <ul>
-            <li><b>Información del reproductor:</b> la ventana se muestra por encima de Ajustes generales al abrirla desde ese apartado; al cerrarla, Ajustes permanece disponible.</li>
-            <li><b>Capas de Ajustes móvil:</b> Modos y Experiencias, Modo Vehículo, Pantalla completa y Cuenta dejan de superponerse al panel de Ajustes. Los accesos recuperan su visibilidad al cerrar Ajustes.</li>
-            <li><b>Modos y Experiencias:</b> se actualiza el nombre del acceso y se retira el bloque de Accesos rápidos (EQ, Letras, Voz/Música, Modo Cine, Aleatorio y Repetir). Modo Estilo y Ambiente musical adaptativo se conservan.</li>
-            <li><b>Letras en celular:</b> se oculta únicamente el botón Modo Cine dentro del encabezado del panel Letras móvil. El botón y el Modo Cine de PC permanecen disponibles.</li>
-            <li><b>Reproductor completo móvil:</b> se conserva el fondo ambiental difuminado basado en la carátula actual, detrás de letras y controles. La preferencia existente se respeta y no se reinicia.</li>
-            <li><b>Historial:</b> se limita la información de versiones a la actualización actual y su versión anterior inmediata para evitar relleno y registros antiguos acumulados.</li>
+            <li><b>Botón Aleatorio:</b> se corrigió el recorte del borde izquierdo que podía tapar parcialmente el botón en el Modo Cine clásico de PC.</li>
+            <li><b>Causa corregida:</b> la fila de controles podía sobrepasar el ancho de la columna de carátula y el contenedor del Cine recortaba el extremo que sobresalía.</li>
+            <li><b>Ajuste adaptativo:</b> se aplica un desplazamiento horizontal pequeño y calculado según el ancho de pantalla, sin cambiar el tamaño, el orden, la separación ni el funcionamiento de los botones.</li>
+            <li><b>Compatibilidad:</b> el ajuste se limita al Modo Cine clásico de PC. No altera la distribución móvil ni los temas personalizados.</li>
+            <li><b>Alcance:</b> no se modificaron reproducción, biblioteca, canciones, listas, calibraciones, archivos LRC, IndexedDB ni LocalStorage.</li>
           </ul>
-          <p class="app-info-note">Validación de esta entrega: comprobaciones estáticas de JavaScript, CSS, estructura HTML, IDs y contenido del ZIP. La prueba integral con Chrome/Edge, audio real e IndexedDB del dispositivo debe completarse en el equipo donde se usa Glasstrack.</p>
+          <p class="app-info-note">Parche visual localizado en la alineación del grupo de controles. No incorpora funciones nuevas ni modifica el motor de reproducción.</p>
         </div>
 
-                <div class="app-info-section" id="app-info-version-b1075">
-          <h4>Versión anterior · B107.5 · Fondo ambiental y estabilidad del reproductor</h4>
+        <div class="app-info-section" id="app-info-version-b10777">
+          <h4>Versión anterior · B107.7.7 · Ayudas e interacción de letras</h4>
           <ul>
-            <li><b>Fondo ambiental móvil:</b> fondo difuminado y oscurecido derivado de la carátula de la canción, limitado al reproductor completo del teléfono y colocado detrás de letras, visualizador y controles.</li>
-            <li><b>Estabilidad de letras:</b> la fila mantiene las posiciones anterior, actual y siguiente sin desplazar la letra central cuando falta contenido en los extremos.</li>
-            <li><b>Cierre de herramientas:</b> al cerrar Vista completa móvil se cierran también Ecualizador y Voz/Música; Letras y Cola mantienen su cierre conjunto.</li>
-            <li><b>Biblioteca y capas:</b> Ocultos y Playlists siguen perteneciendo a Biblioteca y se ocultan temporalmente mientras el reproductor completo está abierto.</li>
-            <li><b>Protección:</b> sin galería nueva de visualizadores y sin reiniciar datos locales ni preferencias guardadas.</li>
+            <li><b>Ayudas de calibración:</b> se elevó la capa de las ayudas de Karaoke y Traducción en la interfaz móvil para que aparezcan delante del Modo Estudio, igual que la ayuda de Letras Normales.</li>
+            <li><b>Letras normales:</b> se puede pulsar una línea del panel de Letras para saltar al tiempo LRC correspondiente, cuando esa línea tenga una marca válida.</li>
+            <li><b>Modo Cine:</b> con Karaoke desactivado, pulsar cualquier palabra lleva al inicio del verso. Al activar el interruptor Karaoke del Cine, se puede saltar a una palabra individual si tiene una marca guardada.</li>
+            <li><b>Karaoke independiente:</b> conserva la selección por palabra y utiliza las marcas existentes. Si una palabra no tiene tiempo propio, se informa y se usa el inicio de su línea.</li>
+            <li><b>Selección de texto:</b> se conserva la selección nativa, el doble clic y el arrastre para copiar; la navegación por letras espera brevemente para no interrumpir esas acciones.</li>
+            <li><b>Protección LRC:</b> no se reescriben ni recalibran los tiempos existentes. La actualización solo añade interacción de navegación sobre las marcas guardadas.</li>
           </ul>
         </div>
-
-
-
-
 
         <div class="app-info-section">
           <h4>Estado de la biblioteca</h4>
@@ -4857,7 +4926,7 @@
     </div>
   </section>
 
-  <script src="script.js?v=b1077-bugfix-1-20261215"></script>
+  <script src="script.js?v=b1077-2-layer-indicators-20261218"></script>
 <!-- =========================================================
      Glasstrack — VISUAL OVERLAY STUDIO
      Editor independiente: no modifica el reproductor normal.

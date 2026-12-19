@@ -15418,6 +15418,19 @@ body.vehicle-mode-active #vehicle-mode.active .vehicle-exit {
 }
 
 
+/* B107.7.7 — las líneas del panel normal también permiten saltar a su marca LRC. */
+#lyrics-body .lyrics-line[data-karaoke-line-index],
+#cinema-lyrics-body .lyrics-line[data-karaoke-line-index],
+#karaoke-mode .lyrics-line[data-karaoke-line-index] {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+#lyrics-body .lyrics-line[data-karaoke-line-index]:active,
+#cinema-lyrics-body .lyrics-line[data-karaoke-line-index]:active,
+#karaoke-mode .lyrics-line[data-karaoke-line-index]:active {
+  opacity: .84;
+}
+
 /* ========================================================================
    B77 — ESTUDIO DE LETRAS: AYUDA TAP SYNC, EXPORTACIÓN Y TRADUCCIÓN
    ======================================================================== */
@@ -18938,6 +18951,8 @@ body.no-animations .library-selection-frame { transition: none !important; }
 :is(body.mobile-layout, body.mobile-mode, body.mobile-layout-active, body.mobile-mode-active) #modal-lyrics-search.active { z-index: 2147483220 !important; }
 :is(body.mobile-layout, body.mobile-mode, body.mobile-layout-active, body.mobile-mode-active) #modal-calibrate-lyrics-help.active,
 :is(body.mobile-layout, body.mobile-mode, body.mobile-layout-active, body.mobile-mode-active) #modal-studio-help.active { z-index: 2147483230 !important; }
+:is(body.mobile-layout, body.mobile-mode, body.mobile-layout-active, body.mobile-mode-active) #modal-karaoke-help.active,
+:is(body.mobile-layout, body.mobile-mode, body.mobile-layout-active, body.mobile-mode-active) #modal-translation-help.active { z-index: 2147483240 !important; }
 
 /* Acabado coherente en ventanas emergentes móviles, sin cambiar su lógica. */
 @media (max-width: 768px) {
@@ -28969,4 +28984,926 @@ body.gt-mobile-settings-open #btn-account-mobile {
   display: none !important;
   pointer-events: none !important;
   visibility: hidden !important;
+}
+
+
+/* =========================================================
+   B107.7.2 — CAPAS MÓVILES E INDICADORES DE REPRODUCCIÓN
+   Corrección sobre el CONTENEDOR padre, no solo sobre los botones.
+   ========================================================= */
+
+/* La barra global vive en la capa de Biblioteca: por encima de su contenido,
+   pero siempre por debajo de modales y modos que se abren sobre la Biblioteca.
+   Esto evita que el z-index del padre (1505) eleve también a sus botones hijos. */
+body:is(.mobile-layout,.mobile-mode,.mobile-layout-active,.mobile-mode-active) #control-notification-bar {
+  z-index: 200 !important;
+}
+
+/* Ajustes generales ocupa una capa superior y oculta temporalmente la barra
+   translúcida para que sus iconos no se vean a través del encabezado ni tapen la X.
+   Al cerrar Ajustes, estas reglas dejan de aplicar automáticamente. */
+body:is(.mobile-layout,.mobile-mode,.mobile-layout-active,.mobile-mode-active).gt-mobile-settings-open #control-notification-bar,
+body:is(.mobile-layout,.mobile-mode,.mobile-layout-active,.mobile-mode-active).gt-settings-modal-open #control-notification-bar {
+  z-index: 100 !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+body:is(.mobile-layout,.mobile-mode,.mobile-layout-active,.mobile-mode-active).gt-mobile-settings-open #modal-settings.active,
+body:is(.mobile-layout,.mobile-mode,.mobile-layout-active,.mobile-mode-active).gt-settings-modal-open #modal-settings.active {
+  z-index: 2147483600 !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+
+/* Estados activos, con especificidad superior a las reglas de tamaño del
+   reproductor completo móvil que fijan el fondo base de todos los iconos. */
+body:is(.mobile-layout,.mobile-mode,.mobile-layout-active,.mobile-mode-active).mobile-player-expanded #app-layout > #player-card.player-card.mobile-expanded > .controls > .icon-btn.gt-state-active {
+  color: var(--primary-color, #d6b16d) !important;
+  background: color-mix(in srgb, var(--primary-color, #d6b16d) 24%, rgba(18,18,24,.82)) !important;
+  border: 1px solid color-mix(in srgb, var(--primary-color, #d6b16d) 76%, transparent) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary-color, #d6b16d) 28%, transparent),
+              0 0 13px color-mix(in srgb, var(--primary-color, #d6b16d) 28%, transparent) !important;
+  opacity: 1 !important;
+}
+body:is(.mobile-layout,.mobile-mode,.mobile-layout-active,.mobile-mode-active).mobile-player-expanded #app-layout > #player-card.player-card.mobile-expanded > .controls > .icon-btn.gt-state-active svg {
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--primary-color, #d6b16d) 55%, transparent)) !important;
+}
+body:is(.mobile-layout,.mobile-mode,.mobile-layout-active,.mobile-mode-active).mobile-player-expanded #app-layout > #player-card.player-card.mobile-expanded > .controls > #btn-fav.gt-state-active svg {
+  fill: color-mix(in srgb, var(--primary-color, #d6b16d) 32%, transparent) !important;
+}
+body:is(.mobile-layout,.mobile-mode,.mobile-layout-active,.mobile-mode-active).mobile-player-expanded #app-layout > #player-card.player-card.mobile-expanded > .controls > #loop[data-state="repeat-all"],
+body:is(.mobile-layout,.mobile-mode,.mobile-layout-active,.mobile-mode-active).mobile-player-expanded #app-layout > #player-card.player-card.mobile-expanded > .controls > #loop[data-state="repeat-one"] {
+  outline: 1px solid color-mix(in srgb, var(--primary-color, #d6b16d) 50%, transparent) !important;
+  outline-offset: 1px !important;
+}
+
+/* =========================================================
+   GLASSTRACK B107.7.3 — MODO ESTUDIO DE LETRAS MÓVIL
+   - El Estudio queda delante del dock del reproductor completo.
+   - Ayuda y exportación conservan una capa superior.
+   - Cabecera, previsualización e importación se ordenan en bloques.
+   - La lista de líneas mantiene su propio desplazamiento.
+   - Exclusivo de interfaz móvil; PC conserva sus reglas existentes.
+   ========================================================= */
+body.gt-mobile-lyrics-studio-open #lyrics-studio.active {
+  z-index: 2147483200 !important;
+  position: fixed !important;
+  inset: 0 !important;
+  isolation: isolate !important;
+}
+body.gt-mobile-lyrics-studio-open .modal-overlay.active {
+  z-index: 2147483300 !important;
+}
+
+@media (max-width: 760px), (pointer: coarse) and (max-width: 900px) {
+  body.gt-mobile-lyrics-studio-open #lyrics-studio.active {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    min-height: 0 !important;
+    max-height: 100dvh !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    background: #0c0c12 !important;
+  }
+
+  /* Cabecera en dos filas reales: título/acciones y pestañas. */
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-header {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    grid-template-areas: "title actions" "tabs tabs" !important;
+    align-items: center !important;
+    justify-content: initial !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    gap: 7px 8px !important;
+    padding: max(8px, env(safe-area-inset-top)) 10px 7px !important;
+    box-sizing: border-box !important;
+    overflow: visible !important;
+    background: rgba(12, 13, 19, .98) !important;
+    border-bottom: 1px solid var(--card-border) !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-header > h3 {
+    grid-area: title !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    font-size: clamp(.76rem, 3.4vw, .9rem) !important;
+    line-height: 1.2 !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-header-actions {
+    grid-area: actions !important;
+    position: relative !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    flex-wrap: nowrap !important;
+    gap: 4px !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-header-actions .btn-studio-square,
+  body.gt-mobile-lyrics-studio-open #lyrics-studio #btn-close-studio {
+    flex: 0 0 30px !important;
+    width: 30px !important;
+    min-width: 30px !important;
+    height: 30px !important;
+    min-height: 30px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio #btn-studio-export {
+    flex: 0 0 auto !important;
+    min-width: 76px !important;
+    width: auto !important;
+    min-height: 30px !important;
+    height: 30px !important;
+    padding: 0 8px !important;
+    margin: 0 !important;
+    font-size: .66rem !important;
+    line-height: 1 !important;
+    white-space: nowrap !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-tabs {
+    grid-area: tabs !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 5px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 0 2px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    overscroll-behavior-x: contain !important;
+    scrollbar-width: none !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-tabs::-webkit-scrollbar { display: none !important; }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-tab-btn {
+    flex: 0 0 auto !important;
+    min-height: 32px !important;
+    height: 32px !important;
+    padding: 5px 9px !important;
+    border-radius: 9px 9px 6px 6px !important;
+    font-size: .67rem !important;
+    line-height: 1 !important;
+    white-space: nowrap !important;
+  }
+
+  /* El cuerpo usa el espacio real restante; no depende de una altura fija
+     que se desajusta cuando la cabecera ocupa dos filas. */
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-body {
+    display: flex !important;
+    flex: 1 1 0 !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+
+  /* Previsualización compacta: carátula y metadatos no invaden las pestañas. */
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-preview {
+    display: grid !important;
+    grid-template-columns: 46px minmax(0, 1fr) minmax(78px, auto) !important;
+    grid-template-rows: 20px 15px 4px 12px minmax(22px, auto) 32px 23px 24px auto !important;
+    grid-template-areas:
+      "cover title title"
+      "cover artist artist"
+      "progress progress progress"
+      "times times times"
+      "line line line"
+      "controls controls tap"
+      "speed speed speed"
+      "recovery recovery recovery"
+      "status status status" !important;
+    align-items: center !important;
+    justify-items: stretch !important;
+    gap: 3px 7px !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: 214px !important;
+    margin: 0 !important;
+    padding: 7px 9px !important;
+    box-sizing: border-box !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid var(--card-border) !important;
+    overflow: hidden !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-preview-cover {
+    grid-area: cover !important;
+    align-self: center !important;
+    width: 44px !important;
+    min-width: 44px !important;
+    max-width: 44px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    max-height: 44px !important;
+    margin: 0 !important;
+    border-radius: 8px !important;
+    object-fit: cover !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-preview-title {
+    grid-area: title !important;
+    align-self: end !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    text-align: left !important;
+    font-size: .75rem !important;
+    line-height: 1.12 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-preview-artist {
+    grid-area: artist !important;
+    align-self: start !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    text-align: left !important;
+    font-size: .62rem !important;
+    line-height: 1.1 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio #studio-progress-container {
+    grid-area: progress !important;
+    width: 100% !important;
+    min-height: 4px !important;
+    height: 4px !important;
+    margin: 0 !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-preview .time-stamps {
+    grid-area: times !important;
+    display: flex !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    font-size: .58rem !important;
+    line-height: 1 !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-preview-line {
+    grid-area: line !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 22px !important;
+    max-height: 30px !important;
+    margin: 0 !important;
+    padding: 3px 7px !important;
+    border-radius: 8px !important;
+    background: rgba(255,255,255,.035) !important;
+    font-size: .68rem !important;
+    line-height: 1.15 !important;
+    text-align: center !important;
+    overflow: hidden !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-controls {
+    grid-area: controls !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-evenly !important;
+    min-width: 0 !important;
+    gap: 4px !important;
+    margin: 0 !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-controls .icon-btn,
+  body.gt-mobile-lyrics-studio-open #lyrics-studio #btn-studio-playpause {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex: 0 0 30px !important;
+    width: 30px !important;
+    min-width: 30px !important;
+    height: 30px !important;
+    min-height: 30px !important;
+    margin: 0 !important;
+    padding: 2px !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-skip-label { display: none !important; }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio #btn-tap-sync {
+    grid-area: tap !important;
+    width: 100% !important;
+    min-width: 78px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    margin: 0 !important;
+    padding: 2px 4px !important;
+    border-width: 1px !important;
+    border-radius: 9px !important;
+    font-size: .62rem !important;
+    line-height: 1 !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio #btn-tap-sync span {
+    font-size: .52rem !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-speed-row {
+    grid-area: speed !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    flex-wrap: nowrap !important;
+    min-width: 0 !important;
+    gap: 4px !important;
+    margin: 0 !important;
+    font-size: .6rem !important;
+    white-space: nowrap !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-speed-row .studio-speed-btn {
+    flex: 0 0 auto !important;
+    min-width: 34px !important;
+    height: 23px !important;
+    padding: 2px 5px !important;
+    font-size: .61rem !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-recovery-controls {
+    grid-area: recovery !important;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    min-width: 0 !important;
+    gap: 5px !important;
+    margin: 0 !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-recovery-controls button {
+    min-width: 0 !important;
+    height: 23px !important;
+    min-height: 23px !important;
+    padding: 2px 5px !important;
+    font-size: .58rem !important;
+    line-height: 1 !important;
+    white-space: nowrap !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio #studio-recovery-status {
+    grid-area: status !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    font-size: .55rem !important;
+    line-height: 1.1 !important;
+    text-align: center !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  /* Panel de trabajo: herramientas compactas arriba y lista con scroll propio. */
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-panel {
+    display: flex !important;
+    flex: 1 1 0 !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 7px 9px max(9px, env(safe-area-inset-bottom)) !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-dropzone {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    min-width: 0 !important;
+    min-height: 49px !important;
+    margin: 0 0 6px !important;
+    padding: 6px 8px !important;
+    border-radius: 10px !important;
+    text-align: left !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-dropzone p {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    font-size: .63rem !important;
+    line-height: 1.2 !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-dropzone #btn-studio-browse {
+    flex: 0 0 auto !important;
+    min-width: 88px !important;
+    min-height: 32px !important;
+    height: 32px !important;
+    margin: 0 !important;
+    padding: 4px 8px !important;
+    font-size: .64rem !important;
+    white-space: nowrap !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-dropzone.has-lyrics {
+    min-height: 40px !important;
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+    border-style: solid !important;
+    background: rgba(255,255,255,.025) !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-dropzone.has-lyrics p {
+    font-size: .6rem !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-batch-row,
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-navigation-row {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    gap: 4px !important;
+    min-width: 0 !important;
+    margin: 0 0 6px !important;
+    font-size: .62rem !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-mini-btn {
+    min-width: 0 !important;
+    min-height: 27px !important;
+    height: 27px !important;
+    padding: 3px 6px !important;
+    font-size: .61rem !important;
+    line-height: 1 !important;
+    white-space: nowrap !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-navigation-row {
+    display: grid !important;
+    grid-template-columns: 68px minmax(0, 1fr) 68px !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio #studio-line-navigation-status {
+    min-width: 0 !important;
+    font-size: .58rem !important;
+    line-height: 1.1 !important;
+    text-align: center !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .b100-studio-sync-summary {
+    flex: 0 0 auto !important;
+    margin: 0 0 6px !important;
+    padding: 6px 8px !important;
+    font-size: .61rem !important;
+    line-height: 1.2 !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-line-list {
+    flex: 1 1 0 !important;
+    min-height: 58px !important;
+    width: 100% !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    padding: 0 1px max(8px, env(safe-area-inset-bottom)) !important;
+    overscroll-behavior: contain !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-line-row {
+    display: grid !important;
+    grid-template-columns: 48px repeat(9, minmax(0, 1fr)) !important;
+    grid-template-rows: 30px 26px !important;
+    align-items: center !important;
+    gap: 4px !important;
+    min-width: 0 !important;
+    padding: 6px !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-line-row > .studio-line-time {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    width: 48px !important;
+    min-width: 0 !important;
+    height: 28px !important;
+    padding: 2px !important;
+    font-size: .58rem !important;
+    text-align: center !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-line-row > .studio-line-text {
+    grid-column: 2 / -1 !important;
+    grid-row: 1 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 29px !important;
+    margin: 0 !important;
+    padding: 3px 5px !important;
+    font-size: .68rem !important;
+    box-sizing: border-box !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-line-row > .studio-nudge-btn {
+    grid-row: 2 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 25px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    font-size: .55rem !important;
+    line-height: 1 !important;
+    border-radius: 6px !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-karaoke-panel,
+  body.gt-mobile-lyrics-studio-open #lyrics-studio #studio-translation-panel {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+  /* Las pestañas siguen controlando qué herramientas se muestran. */
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-dropzone.hidden,
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-batch-row.hidden,
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-line-list.hidden,
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-karaoke-panel.hidden,
+  body.gt-mobile-lyrics-studio-open #lyrics-studio #studio-translation-panel.hidden {
+    display: none !important;
+  }
+}
+
+@media (max-height: 640px) and (max-width: 760px) {
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-preview {
+    grid-template-rows: 18px 14px 3px 11px minmax(18px, auto) 29px 21px 22px auto !important;
+    gap: 2px 6px !important;
+    max-height: 190px !important;
+    padding: 5px 8px !important;
+  }
+  body.gt-mobile-lyrics-studio-open #lyrics-studio .studio-preview-cover {
+    width: 40px !important;
+    min-width: 40px !important;
+    max-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    max-height: 40px !important;
+  }
+}
+
+
+
+/* =========================================================
+   B107.7.5 — MODOS Y EXPERIENCIAS: ESPACIADO Y ÁREAS TÁCTILES
+   Mantiene separados el acceso a Ambiente y su botón de ajustes.
+   ========================================================= */
+#top-experiences-menu .ambient-mode-menu-row {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 50px !important;
+  align-items: stretch !important;
+  column-gap: 11px !important;
+  row-gap: 0 !important;
+  min-width: 0 !important;
+  margin: 10px 0 2px !important;
+}
+#top-experiences-menu .ambient-mode-menu-row > .ambient-mode-menu-item {
+  min-width: 0 !important;
+  min-height: 62px !important;
+  margin: 0 !important;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#top-experiences-menu .ambient-mode-menu-row > .ambient-settings-trigger {
+  display: grid !important;
+  place-items: center !important;
+  width: 50px !important;
+  min-width: 50px !important;
+  max-width: 50px !important;
+  min-height: 62px !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  border-radius: 13px !important;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#top-experiences-menu .ambient-mode-menu-row > .ambient-settings-trigger:active {
+  transform: scale(.96);
+}
+#top-experiences-menu .ambient-mode-menu-row > .ambient-mode-menu-item:focus-visible,
+#top-experiences-menu .ambient-mode-menu-row > .ambient-settings-trigger:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ambient-accent, #9b8cff) 75%, white) !important;
+  outline-offset: 2px !important;
+}
+@media (max-width: 700px) {
+  #top-experiences-menu .ambient-mode-menu-row {
+    grid-template-columns: minmax(0, 1fr) 52px !important;
+    column-gap: 12px !important;
+    margin-top: 12px !important;
+  }
+  #top-experiences-menu .ambient-mode-menu-row > .ambient-mode-menu-item {
+    min-height: 64px !important;
+  }
+  #top-experiences-menu .ambient-mode-menu-row > .ambient-settings-trigger {
+    width: 52px !important;
+    min-width: 52px !important;
+    max-width: 52px !important;
+    min-height: 64px !important;
+  }
+}
+
+/* =========================================================
+   B107.7.4 — REWORK AMBIENTE MUSICAL ADAPTATIVO
+   Panel de ajustes independiente, experiencia Glass y móvil.
+   ========================================================= */
+.top-experience-row.ambient-mode-menu-row {
+  display: flex;
+  align-items: stretch;
+  gap: 7px;
+  margin-top: 6px;
+  min-width: 0;
+}
+.top-experience-row .ambient-mode-menu-item {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  margin: 0 !important;
+}
+.ambient-settings-trigger {
+  flex: 0 0 44px;
+  width: 44px;
+  min-width: 44px;
+  min-height: 60px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 13px;
+  color: rgba(255,255,255,.78);
+  background: rgba(255,255,255,.055);
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease, color .18s ease, transform .18s ease;
+}
+.ambient-settings-trigger:hover,
+.ambient-settings-trigger:focus-visible {
+  outline: none;
+  color: #fff;
+  border-color: color-mix(in srgb, var(--ambient-accent, #8b7dff) 52%, rgba(255,255,255,.18));
+  background: color-mix(in srgb, var(--ambient-accent, #8b7dff) 17%, rgba(255,255,255,.07));
+  transform: translateY(-1px);
+}
+.ambient-settings-trigger svg { width: 19px; height: 19px; }
+
+.ambient-settings-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 22000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  color: #f6f6fb;
+  background: rgba(4,6,12,.56);
+  backdrop-filter: blur(9px) saturate(1.12);
+  -webkit-backdrop-filter: blur(9px) saturate(1.12);
+  opacity: 0;
+  transition: opacity .18s ease;
+}
+.ambient-settings-overlay.is-open { display: flex; opacity: 1; }
+.ambient-settings-backdrop { position: absolute; inset: 0; }
+.ambient-settings-panel {
+  position: relative;
+  z-index: 1;
+  width: min(620px, 100%);
+  max-height: min(88dvh, 820px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--gt-window-surface-color, #20232d) 18%, rgba(13,15,23,.94));
+  box-shadow: 0 28px 90px rgba(0,0,0,.52), inset 0 1px 0 rgba(255,255,255,.07);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  animation: ambientSettingsIn .22s cubic-bezier(.2,.75,.25,1) both;
+}
+@keyframes ambientSettingsIn { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.ambient-settings-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 22px 22px 17px; border-bottom: 1px solid rgba(255,255,255,.085); }
+.ambient-settings-heading { min-width: 0; }
+.ambient-settings-kicker { display: block; margin-bottom: 7px; color: var(--ambient-accent, #a99cff); font: 800 .58rem/1.2 'Fira Code', monospace; letter-spacing: .15em; }
+.ambient-settings-heading h2 { margin: 0; color: #fff; font-size: clamp(1.25rem, 3vw, 1.65rem); line-height: 1.15; letter-spacing: -.025em; }
+.ambient-settings-heading p { max-width: 470px; margin: 7px 0 0; color: rgba(245,246,252,.58); font-size: .78rem; line-height: 1.45; }
+.ambient-settings-close { flex: 0 0 38px; width: 38px; height: 38px; border-radius: 12px; background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.1); color: rgba(255,255,255,.86); font-size: 1.4rem; }
+.ambient-settings-content { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px 20px 20px; display: grid; gap: 13px; }
+.ambient-settings-section { padding: 15px; border: 1px solid rgba(255,255,255,.085); border-radius: 16px; background: rgba(255,255,255,.035); }
+.ambient-settings-section-title { display: flex; align-items: center; gap: 10px; margin-bottom: 13px; }
+.ambient-settings-section-title > span { width: 29px; height: 29px; display: grid; place-items: center; flex: 0 0 29px; border-radius: 9px; color: var(--ambient-accent, #b7aaff); background: color-mix(in srgb, var(--ambient-accent, #8b7dff) 17%, transparent); font: 800 .65rem/1 'Fira Code', monospace; }
+.ambient-settings-section-title div { display: grid; gap: 3px; }
+.ambient-settings-section-title strong { color: rgba(255,255,255,.94); font-size: .84rem; }
+.ambient-settings-section-title small { color: rgba(255,255,255,.45); font-size: .67rem; }
+.ambient-settings-field { display: grid; gap: 8px; margin-top: 12px; color: rgba(255,255,255,.78); font-size: .73rem; }
+.ambient-settings-field > span { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ambient-settings-field output { color: rgba(255,255,255,.56); font: 700 .66rem/1 'Fira Code', monospace; }
+.ambient-settings-field select { width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid rgba(255,255,255,.12); border-radius: 11px; color: #f4f4fa; background: rgba(255,255,255,.065); }
+.ambient-settings-field input[type="range"] { width: 100%; accent-color: var(--ambient-accent, #9c8eff); }
+.ambient-settings-content .ambient-mode-custom-controls { margin: 0; padding: 0; border: 0; background: transparent; }
+.ambient-settings-content .ambient-mode-custom-controls .b31-control-row { display: grid; gap: 8px; color: rgba(255,255,255,.78); font-size: .73rem; }
+.ambient-settings-content .ambient-mode-custom-controls select { width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid rgba(255,255,255,.12); border-radius: 11px; color: #f4f4fa; background: rgba(255,255,255,.065); }
+.ambient-settings-content .ambient-mode-custom-controls input[type="range"] { accent-color: var(--ambient-accent, #9c8eff); }
+.ambient-settings-content .ambient-mode-custom-controls .setting-desc-small { color: rgba(255,255,255,.43); font-size: .65rem; line-height: 1.45; }
+.ambient-settings-toggle { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.065); cursor: pointer; }
+.ambient-settings-toggle:first-of-type { border-top: 0; }
+.ambient-settings-toggle > span { display: grid; gap: 3px; }
+.ambient-settings-toggle strong { color: rgba(255,255,255,.86); font-size: .74rem; }
+.ambient-settings-toggle small { color: rgba(255,255,255,.43); font-size: .64rem; }
+.ambient-settings-toggle input { width: 18px; height: 18px; flex: 0 0 18px; accent-color: var(--ambient-accent, #9c8eff); }
+.ambient-settings-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px 18px; border-top: 1px solid rgba(255,255,255,.085); }
+.ambient-settings-footer > span { color: rgba(255,255,255,.42); font-size: .63rem; }
+.ambient-settings-footer button { min-width: 96px; padding: 10px 18px; border: 1px solid color-mix(in srgb, var(--ambient-accent, #8b7dff) 48%, transparent); border-radius: 11px; color: #fff; background: color-mix(in srgb, var(--ambient-accent, #8b7dff) 25%, rgba(255,255,255,.07)); cursor: pointer; }
+.ambient-mode-overlay .ambient-backdrop::before { filter: blur(var(--ambient-scene-blur, 42px)) saturate(1.5) brightness(.94); }
+.ambient-mode-overlay .ambient-backdrop::after {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 16% 27%, color-mix(in srgb, var(--ambient-scene-glow, var(--ambient-accent, #8b7dff)) 45%, transparent), transparent 57%), radial-gradient(ellipse at 84% 73%, color-mix(in srgb, var(--ambient-scene-secondary, var(--ambient-accent-secondary, #42c9bd)) 35%, transparent), transparent 59%);
+  opacity: .9; mix-blend-mode: screen; pointer-events: none;
+}
+.ambient-mode-overlay .ambient-stage { position: relative; z-index: 2; }
+.ambient-mode-overlay.ambient-hide-waveform .ambient-waveform { display: none !important; }
+.ambient-mode-overlay.ambient-hide-lyrics .ambient-lyrics-wrap { display: none !important; }
+.ambient-mode-overlay.ambient-performance-lite .ambient-art-orbit { animation-duration: 150s !important; opacity: .32; }
+.ambient-mode-overlay.ambient-performance-lite .ambient-backdrop::before { filter: blur(var(--ambient-scene-blur, 42px)) saturate(1.2) brightness(.94); }
+@media (max-width: 700px) {
+  .top-experience-row.ambient-mode-menu-row { gap: 6px; }
+  .ambient-settings-trigger { flex-basis: 42px; width: 42px; min-width: 42px; min-height: 58px; }
+  .ambient-settings-overlay { align-items: flex-end; padding: 0; }
+  .ambient-settings-panel { width: 100%; max-height: min(92dvh, 860px); border-radius: 22px 22px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom); }
+  .ambient-settings-header { padding: 18px 17px 14px; }
+  .ambient-settings-content { padding: 13px 14px 16px; gap: 10px; }
+  .ambient-settings-section { padding: 13px; }
+  .ambient-settings-footer { padding: 12px 15px 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ambient-settings-panel { animation: none !important; }
+  .ambient-settings-overlay { transition: none !important; }
+}
+
+/* B107.7.4 · Pulido visual del escenario inmersivo */
+body.ambient-settings-open { overflow: hidden !important; }
+.ambient-mode-overlay .ambient-art-column::before {
+  content: "";
+  position: absolute;
+  inset: 7%;
+  z-index: -2;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--ambient-scene-glow, var(--ambient-accent, #8b7dff)) 28%, transparent), transparent 68%);
+  filter: blur(28px);
+  opacity: .72;
+  pointer-events: none;
+}
+.ambient-mode-overlay .ambient-art-orbit {
+  border-color: color-mix(in srgb, var(--ambient-scene-glow, var(--ambient-accent, #8b7dff)) 38%, rgba(255,255,255,.18));
+  box-shadow: 0 0 42px color-mix(in srgb, var(--ambient-scene-glow, var(--ambient-accent, #8b7dff)) 12%, transparent);
+}
+.ambient-mode-overlay .ambient-cover {
+  border-radius: 22px;
+  border-color: rgba(255,255,255,.3);
+  box-shadow: 0 30px 82px rgba(0,0,0,.48), 0 0 0 8px rgba(255,255,255,.035), 0 0 58px color-mix(in srgb, var(--ambient-scene-glow, var(--ambient-accent, #8b7dff)) 24%, transparent);
+}
+.ambient-mode-overlay .ambient-info-column {
+  padding: clamp(20px, 3vw, 34px);
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 26px;
+  background: linear-gradient(145deg, rgba(255,255,255,.075), rgba(255,255,255,.025) 62%, rgba(0,0,0,.08));
+  box-shadow: 0 22px 70px rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.055);
+  backdrop-filter: blur(15px) saturate(1.08);
+  -webkit-backdrop-filter: blur(15px) saturate(1.08);
+}
+.ambient-mode-overlay .ambient-waveform {
+  min-height: 58px;
+  padding: 7px 12px;
+  border: 1px solid rgba(255,255,255,.065);
+  border-radius: 14px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ambient-scene-glow, var(--ambient-accent, #8b7dff)) 11%, transparent), rgba(255,255,255,.025), color-mix(in srgb, var(--ambient-scene-secondary, var(--ambient-accent-secondary, #42c9bd)) 9%, transparent));
+}
+.ambient-mode-overlay .ambient-lyrics-wrap {
+  border-top: 1px solid rgba(255,255,255,.08);
+  border-bottom: 1px solid rgba(255,255,255,.06);
+  margin: 8px 0 15px;
+  padding: 15px 5px;
+}
+.ambient-mode-overlay .ambient-lyric-current { text-shadow: 0 2px 22px color-mix(in srgb, var(--ambient-scene-glow, var(--ambient-accent, #8b7dff)) 18%, transparent); }
+.ambient-mode-overlay .ambient-transport button:focus-visible,
+.ambient-mode-overlay .ambient-close:focus-visible,
+.ambient-settings-overlay button:focus-visible,
+.ambient-settings-overlay select:focus-visible,
+.ambient-settings-overlay input:focus-visible { outline: 2px solid color-mix(in srgb, var(--ambient-accent, #8b7dff) 72%, white); outline-offset: 3px; }
+@media (max-width: 700px) {
+  .ambient-mode-overlay .ambient-stage { gap: 18px; padding: 12px 0 20px; }
+  .ambient-mode-overlay .ambient-art-column { width: min(48vw, 218px); min-width: 145px; }
+  .ambient-mode-overlay .ambient-info-column { padding: 17px 14px; border-radius: 20px; }
+  .ambient-mode-overlay .ambient-waveform { min-height: 48px; height: 48px; margin: 10px 0 5px; }
+  .ambient-mode-overlay .ambient-lyrics-wrap { min-height: 64px; margin: 5px 0 10px; padding: 10px 4px; }
+  .ambient-mode-overlay .ambient-transport { gap: 13px; }
+}
+
+
+/* =========================================================
+   MINI PLAYER — SELECTOR DE NUEVE DISEÑOS DE VENTANA (PC)
+   Cada tarjeta muestra una miniatura estructural propia.
+   No afecta al mini reproductor integrado en la interfaz móvil.
+   ========================================================= */
+#sub-miniplayer .mp-layout-heading { margin-bottom: 8px; }
+#sub-miniplayer .mp-layout-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin: 4px 0 20px;
+}
+#sub-miniplayer .mp-layout-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 0;
+  min-height: 106px;
+  padding: 9px;
+  border: 1px solid var(--glass-border, rgba(255,255,255,.13));
+  border-radius: 13px;
+  background: rgba(255,255,255,.035);
+  color: var(--text-color, inherit);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .18s ease, background .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+#sub-miniplayer .mp-layout-choice:hover { transform: translateY(-2px); background: rgba(255,255,255,.07); }
+#sub-miniplayer .mp-layout-choice.is-selected,
+#sub-miniplayer .mp-layout-choice[aria-pressed="true"] {
+  border-color: var(--primary-color, #b99a6c);
+  background: color-mix(in srgb, var(--primary-color, #b99a6c) 10%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary-color, #b99a6c) 25%, transparent), 0 5px 18px rgba(0,0,0,.12);
+}
+#sub-miniplayer .mp-layout-choice:focus-visible { outline: 2px solid var(--primary-color, #b99a6c); outline-offset: 2px; }
+.mp-layout-choice-name { font-size: .78rem; font-weight: 750; line-height: 1.2; }
+.mp-layout-choice-desc { font-size: .66rem; line-height: 1.25; opacity: .66; }
+.mp-layout-preview {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 45px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 8px;
+  background: linear-gradient(145deg, rgba(35,42,53,.95), rgba(13,17,24,.96));
+}
+.mp-layout-preview i, .mp-layout-preview b, .mp-layout-preview em { position: absolute; display: block; font-style: normal; }
+.mp-layout-preview i { width: 15px; height: 15px; border-radius: 4px; left: 7px; top: 14px; background: linear-gradient(135deg,#8b7b91,#586b85); }
+.mp-layout-preview b { left: 27px; top: 16px; width: 31%; height: 4px; border-radius: 5px; background: rgba(238,241,247,.86); box-shadow: 0 7px 0 rgba(190,199,212,.42); }
+.mp-layout-preview em { left: 7px; right: 7px; bottom: 6px; height: 2px; border-radius: 3px; background: var(--primary-color, #b99a6c); opacity: .9; }
+.mp-preview-bar i { width: 12px; height: 12px; top: 12px; left: 7px; }
+.mp-preview-bar b { left: 24px; top: 13px; width: 27%; }
+.mp-preview-bar em { left: auto; right: 8px; top: 15px; width: 24%; height: 9px; border-radius: 8px; }
+.mp-preview-card { height: 52px; }
+.mp-preview-card i { width: 24px; height: 24px; left: calc(50% - 12px); top: 5px; border-radius: 50%; }
+.mp-preview-card b { left: 30%; top: 33px; width: 40%; }
+.mp-preview-card em { left: 15%; right: 15%; bottom: 5px; }
+.mp-preview-dock i { width: 10px; height: 10px; left: 7px; top: 9px; }
+.mp-preview-dock b { left: 21px; top: 9px; width: 35%; }
+.mp-preview-dock em { left: auto; right: 8px; width: 23%; bottom: 10px; }
+.mp-preview-horizon i { width: 23px; height: 23px; left: 7px; top: 10px; }
+.mp-preview-horizon b { left: 37px; top: 12px; width: 37%; }
+.mp-preview-horizon em { left: 37px; right: 8px; bottom: 8px; }
+.mp-preview-atelier i { width: 23px; height: 27px; right: 8px; left: auto; top: 8px; border-radius: 3px; }
+.mp-preview-atelier b { left: 8px; top: 14px; width: 43%; }
+.mp-preview-atelier em { left: 8px; right: 42px; bottom: 8px; }
+.mp-preview-orbit i { width: 28px; height: 28px; left: calc(50% - 14px); top: 7px; border-radius: 50%; background: transparent; border: 2px solid #9eabc1; box-shadow: 0 0 0 4px rgba(153,174,205,.13); }
+.mp-preview-orbit b { left: calc(50% - 19px); top: 37px; width: 38px; height: 3px; }
+.mp-preview-orbit em { left: calc(50% - 12px); right: auto; bottom: 4px; width: 24px; }
+.mp-preview-wave i { width: 3px; height: 17px; left: 12px; top: 13px; border-radius: 3px; box-shadow: 6px -4px 0 #8ca9c7, 12px 3px 0 #8ca9c7, 18px -5px 0 #8ca9c7, 24px 2px 0 #8ca9c7; }
+.mp-preview-wave b { left: 57%; top: 11px; width: 30%; }
+.mp-preview-wave em { left: 8px; right: 8px; bottom: 6px; }
+.mp-preview-retro { border-radius: 3px; background: #101b12; border-color: rgba(154,205,144,.5); }
+.mp-preview-retro i { width: 49px; height: 19px; left: 8px; top: 7px; border-radius: 2px; background: #263d27; border: 1px solid #72916c; }
+.mp-preview-retro b { left: 12px; top: 14px; width: 41px; height: 3px; background: #a8d8a0; box-shadow: none; }
+.mp-preview-retro em { left: 9px; right: 9px; bottom: 6px; background: #a8d8a0; }
+.mp-preview-vertical { width: 42px; margin: 0 auto; height: 52px; }
+.mp-preview-vertical i { width: 23px; height: 23px; left: 9px; top: 5px; }
+.mp-preview-vertical b { left: 7px; width: 28px; top: 32px; }
+.mp-preview-vertical em { left: 7px; right: 7px; bottom: 5px; }
+@media (max-width: 700px) {
+  #sub-miniplayer .mp-layout-options { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+  #sub-miniplayer .mp-layout-choice { min-height: 100px; }
+}
+
+
+/* B107.7.8 — PC: evita que el borde del contenedor recorte Aleatorio.
+   En el Modo Cine clásico, los ocho controles ocupan más ancho que la columna
+   de carátula. Se conserva su tamaño y separación, desplazando únicamente
+   el grupo lo justo para mantener el primer botón dentro del área visible.
+   Los temas personalizados y la interfaz móvil conservan su composición. */
+@media (min-width: 861px) {
+  body:not(.mobile-layout):not(.mobile-mode):not(.mobile-layout-active):not(.mobile-mode-active):not(.gt-mobile-cinema-active)
+  #cinema-mode.active:not([class*="cinema-theme-"]) .cinema-controls {
+    transform: translateX(clamp(8px, .58vw, 11px)) !important;
+  }
+}
+@media (min-width: 861px) and (max-width: 1150px) {
+  body:not(.mobile-layout):not(.mobile-mode):not(.mobile-layout-active):not(.mobile-mode-active):not(.gt-mobile-cinema-active)
+  #cinema-mode.active:not([class*="cinema-theme-"]) .cinema-controls {
+    transform: translateX(clamp(0px, calc(157.5px - 16vw), 21.5px)) !important;
+  }
 }
