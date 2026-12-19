@@ -30714,3 +30714,19 @@ body.ambient-settings-open { overflow: hidden !important; }
     min-height: 46px !important;
   }
 }
+
+/* GLASSTRACK B107.7.11 — mensajes discretamente más compactos SOLO en la interfaz celular */
+body:is(.mobile-layout, .mobile-mode, .mobile-layout-active, .mobile-mode-active) #toast-container {
+  left: 10px;
+  bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  gap: 6px;
+  max-width: min(320px, calc(100vw - 20px));
+}
+body:is(.mobile-layout, .mobile-mode, .mobile-layout-active, .mobile-mode-active) .app-toast {
+  padding: 10px 12px;
+  font-size: .76rem;
+  line-height: 1.34;
+  border-radius: 9px;
+  border-left-width: 3px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .38);
+}

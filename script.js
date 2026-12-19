@@ -32247,10 +32247,12 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
   };
 
   function nextTrackRespectingQueue(options = {}) {
+    // Repetir una canción tiene prioridad sobre la cola: un silencio detectado
+    // nunca debe consumir la siguiente pista si la repetición individual está activa.
+    if (loopMode === 2 && !options.ignoreRepeatOne) return -1;
     const queuedIndex = consumeManualQueueNext();
     if (queuedIndex >= 0) return queuedIndex;
     if (queueSeededForTrack || queueClearedForTrack) return -1;
-    if (loopMode === 2 && !options.ignoreRepeatOne) return -1;
     return chooseAdjacentPlayableIndex(1, {
       useShuffle: isShuffle,
       allowWrap: options.allowWrap !== undefined ? !!options.allowWrap : loopMode !== 0
@@ -32473,6 +32475,30 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
     return true;
   }
 
+  function repeatCurrentTrackAfterSilence(audio) {
+    const currentSong = songList[currentIndex];
+    silenceSkipTriggered = true;
+    silenceStartedAt = 0;
+    if (!currentSong || currentSong.isHidden) return false;
+
+    try {
+      // El seek conserva la pista y su fuente; nunca consume la cola manual.
+      audio.currentTime = 0;
+    } catch (error) {
+      // Si el navegador no permite buscar al inicio, se conserva la pista actual
+      // y la repetición normal actuará cuando llegue el evento ended.
+      showToast('Se detectó silencio, pero no se pudo reiniciar la pista. Se conservará la repetición actual.', 'warning', 3000);
+      return false;
+    }
+
+    if (typeof recordSongPlayForStats === 'function') {
+      try { recordSongPlayForStats(currentSong); }
+      catch (error) { console.warn('No se pudo actualizar la estadística de repetición por silencio:', error); }
+    }
+    showToast('Silencio final detectado. Repitiendo la canción actual desde el inicio.', 'info', 2600);
+    return true;
+  }
+
   function monitorTrack(audio) {
     if (!audio || audio !== activeAudio) return;
     if (activeTransitionAudio !== audio) {
@@ -32480,6 +32506,13 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
       transitionTriggered = false;
     }
     if (!audio.duration || !Number.isFinite(audio.duration)) return;
+
+    // Tras reiniciar la misma pista por repetición individual, vuelve a armar
+    // el detector cuando el cabezal ya salió de la ventana final de silencio.
+    const silenceTailWindow = Math.min(18, Math.max(3, audio.duration * 0.16));
+    if (silenceSkipTriggered && audio.duration - audio.currentTime > silenceTailWindow) {
+      silenceSkipTriggered = false;
+    }
 
     // Repetición A–B se procesa antes de las transiciones de canción.
     if (abPointA !== null && abPointB !== null && !abSeekGuard && audio.currentTime >= abPointB - 0.035) {
@@ -32515,7 +32548,7 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
       silenceStartedAt = 0;
       return;
     }
-    const tailWindow = Math.min(18, Math.max(3, audio.duration * 0.16));
+    const tailWindow = silenceTailWindow;
     if (audio.duration - audio.currentTime > tailWindow) {
       silenceStartedAt = 0;
       return;
@@ -32546,9 +32579,17 @@ if (b77ExportSelectedIndividualButton) b77ExportSelectedIndividualButton.addEven
       if (!silenceStartedAt) silenceStartedAt = performance.now();
       const requiredMs = (Number(silenceDuration?.value) || 2) * 1000;
       if (performance.now() - silenceStartedAt >= requiredMs) {
+        silenceStartedAt = 0;
+
+        // La repetición individual prevalece sobre la cola y sobre el salto por
+        // silencio: vuelve al inicio de ESTA canción, sin cargar otra pista.
+        if (loopMode === 2) {
+          repeatCurrentTrackAfterSilence(audio);
+          return;
+        }
+
         const nextIndex = nextTrackRespectingQueue();
         silenceSkipTriggered = true;
-        silenceStartedAt = 0;
         if (nextIndex >= 0 && nextIndex !== currentIndex) {
           loadSong(nextIndex, true, { preserveQueue: true, transitionDurationSeconds: 0.22 });
           showToast('Silencio final detectado. Avanzando a la siguiente canción.', 'info', 2400);

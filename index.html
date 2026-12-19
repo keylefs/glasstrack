@@ -3,16 +3,28 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Glasstrack</title>
-    <meta name="description" content="Glasstrack es un reproductor musical local con biblioteca, perfiles, letras y controles de audio personalizables.">
+    <title>Glastrack</title>
+    <meta name="description" content="Glastrack es un reproductor musical local con biblioteca, perfiles, letras y controles de audio personalizables.">
 
     <!-- LÍNEA DE GOOGLE SEARCH CONSOLE -->
     <meta name="google-site-verification" content="Z2w38Nsr0ZhtrY-jkmMbbKlORip9ctbcyNdByLNFln8" />
 
+    <!-- Identidad de la aplicación instalada: Glastrack -->
+    <meta name="application-name" content="Glastrack">
+    <meta name="apple-mobile-web-app-title" content="Glastrack">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#111116">
+
+    <!-- PWA: manifest y los mismos iconos derivados de img/favicon.png -->
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="apple-touch-icon" sizes="180x180" href="./img/pwa-180.png">
+
     <!-- Icono (favicon) para la pestaña -->
     <link rel="icon" type="image/png" href="img/favicon.png">
 
-    <link rel="stylesheet" href="styles.css?v=b1077-2-layer-indicators-20261218">
+    <link rel="stylesheet" href="styles.css?v=b1077-12-pwa-install-20261219">
     <!-- Fuentes de Google Fonts actualizadas -->
     <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&family=Cinzel:wght@400;500;600;700&family=Fira+Code:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Lato:wght@400;700&family=Nunito:wght@400;600;700&family=Raleway:wght@400;600;700&family=Rubik:wght@400;500;700&family=Bebas+Neue&family=Playfair+Display:wght@400;600;700&family=Press+Start+2P&family=Montserrat:wght@400;500;600;700&family=Orbitron:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Pacifico&family=Permanent+Marker&family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js"></script>
@@ -4361,7 +4373,7 @@
             <img id="app-info-rhythm-icon" class="app-info-rhythm-icon" src="img/favicon.png" alt="" aria-hidden="true" decoding="async">
             <h2>Glasstrack</h2>
           </div>
-          <p class="app-info-meta" id="app-info-version-label">Versión B107.7.10 · Más espacio para las líneas sincronizadas</p>
+          <p class="app-info-meta" id="app-info-version-label">Versión B107.7.12 · Instalación de Glastrack en PC y móvil</p>
           <p class="app-info-meta">Creado y desarrollado por <b>Keylefs RT</b></p>
         </div>
 
@@ -4369,30 +4381,23 @@
           <h4>Acerca de Glasstrack</h4>
           <p>Glasstrack es un reproductor para escuchar y organizar música local con control sobre la biblioteca, los perfiles, las letras, el sonido y la apariencia. La interfaz utiliza paneles translúcidos y colores personalizables; los modos especiales son opcionales y no sustituyen el reproductor habitual.</p>
         </div>
-
-        
-
-        
-
-        
-                <div class="app-info-section" id="app-info-version-current">
-          <h4>Esta actualización · B107.7.10 · Reorganización móvil del Sincronizador de Letras</h4>
+        <div class="app-info-section" id="app-info-version-current">
+          <h4>Esta actualización · B107.7.12 · Instalación PWA de Glastrack</h4>
           <ul>
-            <li><b>Espacio para las líneas:</b> en la interfaz celular se ocultan Anterior, Siguiente, Distribución manual, Ajustes de lote y sus cuatro incrementos/decrementos (-1 s, -100 ms, +100 ms y +1 s). La lista de líneas sincronizadas recibe el espacio liberado.</li>
-            <li><b>Recuperación:</b> se retiran de la vista móvil los botones Repetir marca y Volver al punto, junto con el aviso de estado asociado. No se elimina su lógica ni sus controles de la interfaz de PC.</li>
-            <li><b>Buscar archivo:</b> el selector compacto se coloca junto a los controles del reproductor en móvil y continúa abriendo el mismo selector de archivos .txt, .lrc y .lrx.</li>
-            <li><b>TAP SYNC:</b> se amplía a todo el ancho de su fila y aumenta su altura para facilitar la pulsación durante la sincronización.</li>
-            <li><b>Alcance:</b> la reorganización se activa únicamente al abrir el Modo Estudio en la interfaz celular. La interfaz de PC mantiene sus controles y distribución anteriores.</li>
-            <li><b>Protección:</b> no se cambia la sincronización, los tiempos LRC, las marcas de Karaoke, las traducciones guardadas, las canciones, las listas, IndexedDB ni LocalStorage.</li>
+            <li><b>Nombre de instalación:</b> la aplicación se identifica como «Glastrack», sin añadir «Pro» al nombre que muestra el sistema operativo.</li>
+            <li><b>Icono:</b> se utiliza el emblema existente de <code>img/favicon.png</code> como origen para los iconos de instalación de 180, 192 y 512 píxeles.</li>
+            <li><b>Instalación en PC:</b> el manifiesto define una ventana independiente para navegadores compatibles con la instalación de aplicaciones web.</li>
+            <li><b>Instalación en móvil:</b> se añaden los metadatos y el icono de pantalla de inicio para navegadores móviles compatibles.</li>
+            <li><b>GitHub Pages:</b> las rutas del manifiesto son relativas para funcionar también cuando el repositorio se publica bajo una subruta.</li>
+            <li><b>Protección de datos:</b> no se modifica el motor musical, las canciones, las letras, IndexedDB ni LocalStorage. GitHub Pages utiliza almacenamiento separado del acceso local por archivo.</li>
           </ul>
-          <p class="app-info-note">Parche de distribución móvil. Los controles retirados de la vista celular siguen disponibles en PC; no se modifica el motor de sincronización.</p>
+          <p class="app-info-note">Actualización de identidad e instalación web. No añade un Service Worker ni promete funcionamiento completo sin conexión.</p>
         </div>
-
-        <div class="app-info-section" id="app-info-version-b10779">
-          <h4>Versión anterior · B107.7.9 · Ajustes iniciales de usabilidad móvil</h4>
+        <div class="app-info-section" id="app-info-version-b107711">
+          <h4>Versión anterior · B107.7.11 · Detector de silencio y mensajes móviles</h4>
           <ul>
-            <li>Se añadieron reglas responsive para las pestañas Letras Normales, Calibrar Karaoke y Calibrar traducción.</li>
-            <li>Se conservaron los manejadores originales de sincronización y el contenido de las letras.</li>
+            <li>La repetición de una sola canción obtiene prioridad ante la cola automática cuando el detector de silencio reinicia la pista actual.</li>
+            <li>Los avisos inferiores se hicieron ligeramente más compactos solo en la interfaz móvil.</li>
           </ul>
         </div>
 
@@ -4927,7 +4932,7 @@
     </div>
   </section>
 
-  <script src="script.js?v=b1077-2-layer-indicators-20261218"></script>
+  <script src="script.js?v=b1077-12-pwa-install-20261219"></script>
 <!-- =========================================================
      Glasstrack — VISUAL OVERLAY STUDIO
      Editor independiente: no modifica el reproductor normal.
